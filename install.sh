@@ -35,15 +35,17 @@
 #   --estilo=colores      tarjetas de colores (rayas y brillo, logo en una burbuja). También ESTILO=colores antes de bash.
 #                         Sin --estilo el TV se queda con el que tenga (uno nuevo empieza en oscuro). En el TV se cambia
 #                         en el botón de Temas (paleta), sección "Estilo".
-#   --retroarch      ADEMÁS instala o actualiza RetroArch oficial (libretro) con la configuración del TV del cuarto:
-#                    retroarch.cfg, 7 núcleos (FinalBurn Neo, MAME 2003-Plus, FCEUmm, Mupen64Plus-Next, Flycast,
-#                    Genesis Plus GX, PCSX ReARMed), opciones de FCEUmm y MAME 2003-Plus, mandos (autoconfig),
-#                    hiscore.dat y carpetas de juegos vacías en /sdcard/ROMs. Sin ROMs ni BIOS. (También RETROARCH=1)
+#   --juegos / --retroarch
+#                    ADEMÁS instala o actualiza las apps de videojuegos del Cube de la sala: RetroArch oficial
+#                    1.22.2 (libretro), PPSSPP 1.20.4 y Daijishō 1.5.0, con la configuración de la sala
+#                    (retroarch.cfg, 7 núcleos: FinalBurn Neo, MAME 2003-Plus, FCEUmm, Nestopia, Mupen64Plus-Next,
+#                    Flycast, Beetle PSX HW), mandos (8BitDo Pro 2), opciones, hiscore.dat y Daijishō en el dock
+#                    de Luk Home. Sin ROMs ni BIOS (van en la USB RETRO GAMES). (También JUEGOS=1 / RETROARCH=1)
 #   --kodi           ADEMÁS instala o actualiza Kodi 21.3 con el build de la sala (repos, addons y ajustes, sin
 #                    cuentas: TorBox se vuelve a iniciar en POV, Umbrella y ResolveURL). BORRA los datos del Kodi que
 #                    tenga el TV (antes los respalda en la computadora). (También KODI=1)
 #   --reemplazar-kodi  con --kodi: si el TV tiene un Kodi incompatible (64 bits u otra versión), lo cambia.
-#                    Sin --retroarch / --kodi no se toca RetroArch ni Kodi.
+#                    Sin --juegos / --retroarch / --kodi no se toca RetroArch, PPSSPP, Daijishō ni Kodi.
 #
 # Solo modo "launcher": no borra ni desinstala ninguna app del cliente (salvo cambiar una IPTV Smarters que no sea
 # la gratis de Troypoint, ver abajo). Lo único que toca de apps es
@@ -52,7 +54,7 @@
 # procesador y el Android del TV, y las agrega al dock. IPTV Smarters: siempre la GRATIS 3.1.5.1 de Troypoint
 # (MediaFire, sha256 fijo). Si falta, se instala; si el TV tiene otra (ej. la 4.0.6 de pago), se cambia por esa
 # (se desinstala primero: se borran el login y las listas de Smarters); si ya es esa, no se toca. Nunca se
-# actualiza a versiones de pago. Ninguna otra app se toca (RetroArch y Kodi solo con --retroarch / --kodi).
+# actualiza a versiones de pago. Ninguna otra app se toca (videojuegos de la sala y Kodi solo con --juegos / --retroarch / --kodi).
 # Variables para pruebas: LUK_BUNDLE_URL (zip del repo), LUK_ADB (usar otro adb), LUK_HOME_DIR (carpeta de trabajo).
 
 main() {
@@ -72,7 +74,7 @@ main() {
 
   # ---------- argumentos ----------
   local APPS_ENV="${APPS:-}"   # variable APPS= de afuera (antes de que la tape la local)
-  local IP="" PIN="" THEME="" THEME_GIVEN=0 CITY="" CITY_SKIP=0 APPS="" APPS_NEXT=0 NPOS=0 DRY=0 NEW_DOCK=0 NOUPD="${LUK_NOUPDATE:-0}" NOAPPS="${LUK_SINAPPS:-0}" RETRO="${LUK_RETROARCH:-${RETROARCH:-0}}" KODI_OPT="${LUK_KODI:-${KODI:-0}}" KODI_REPL=0 BTN="${LUK_BOTONES:-}" ESTILO_ARG="${ESTILO:-${LUK_ESTILO:-}}" a
+  local IP="" PIN="" THEME="" THEME_GIVEN=0 CITY="" CITY_SKIP=0 APPS="" APPS_NEXT=0 NPOS=0 DRY=0 NEW_DOCK=0 NOUPD="${LUK_NOUPDATE:-0}" NOAPPS="${LUK_SINAPPS:-0}" RETRO="${LUK_JUEGOS:-${JUEGOS:-${LUK_RETROARCH:-${RETROARCH:-0}}}}" KODI_OPT="${LUK_KODI:-${KODI:-0}}" KODI_REPL=0 BTN="${LUK_BOTONES:-}" ESTILO_ARG="${ESTILO:-${LUK_ESTILO:-}}" a
   for a in "$@"; do
     if [ "$APPS_NEXT" = 1 ]; then APPS="$a"; APPS_NEXT=0; continue; fi
     case "$a" in
@@ -82,7 +84,7 @@ main() {
       --desbloquear-botones|--botones-normales) BTN=normal ;;
       --sin-actualizar|--no-update) NOUPD=1 ;;
       --sin-apps|--no-apps|--no-instalar-apps) NOAPPS=1 ;;
-      --retroarch|--retro|--emuladores) RETRO=1 ;;
+      --retroarch|--retro|--emuladores|--juegos|--games) RETRO=1 ;;
       --kodi) KODI_OPT=1 ;;
       --reemplazar-kodi) KODI_OPT=1; KODI_REPL=1 ;;
       --apps) APPS_NEXT=1 ;;
@@ -137,7 +139,7 @@ main() {
   : > "$LOG"
   say()   { printf '%s\n' "$*"; printf '%s\n' "$*" | sed $'s/\033\\[[0-9;]*m//g' >> "$LOG"; }
   logq()  { printf '%s\n' "$*" >> "$LOG"; }
-  NSTEP=$((8 + RETRO + KODI_OPT))   # 9.º / 10.º paso solo con --retroarch / --kodi
+  NSTEP=$((8 + RETRO + KODI_OPT))   # 9.º / 10.º paso solo con --juegos / --retroarch / --kodi
   paso()  { say ""; say "${B}${C}[$1/$NSTEP] $2${N}"; }
   bien()  { say "   ${G}✔${N} $*"; }
   aviso() { say "   ${Y}!${N} $*"; }
@@ -824,14 +826,15 @@ $(printf '%s\n' $EXTRA_PKGS)"
   }
 
 
-  # ---------- RetroArch del cuarto (opcional: --retroarch / RETROARCH=1) ----------
-  # Instala o actualiza (adb install -r, sin desinstalar) el RetroArch OFICIAL de buildbot.libretro.com
-  # (sha256 fijo) y deja la configuración del TV del cuarto: retroarch.cfg, 7 núcleos oficiales, opciones de
-  # FCEUmm / MAME 2003-Plus, perfiles de mandos (autoconfig), hiscore.dat y las carpetas de juegos vacías.
-  # Nunca lleva ni borra ROMs, partidas, estados ni BIOS. Antes de pisar la configuración la respalda en la computadora.
+  # ---------- Videojuegos de la sala (opcional: --juegos / --retroarch / JUEGOS=1 / RETROARCH=1) ----------
+  # Instala o actualiza (adb install -r, sin desinstalar) RetroArch OFICIAL, PPSSPP 1.20.4 y Daijishō 1.5.0
+  # con la configuración del Cube de la sala: retroarch.cfg, 7 núcleos oficiales (FinalBurn Neo, MAME 2003-Plus,
+  # FCEUmm, Nestopia, Mupen64Plus-Next, Flycast, Beetle PSX HW), mandos, 8BitDo Pro 2, opciones, hiscore.dat
+  # y Daijishō en el dock. Nunca lleva ni borra ROMs, partidas, estados ni BIOS (van en la USB RETRO GAMES).
+  # Antes de pisar la configuración la respalda en la computadora. Lo del TV lo hace tv-games.sh.
   local RA_SUM="" KODI_SUM=""
   local RA_VER=1.22.2
-  local RA_CORES="fbneo mame2003_plus fceumm mupen64plus_next_gles3 flycast genesis_plus_gx pcsx_rearmed"
+  local RA_CORES="fbneo mame2003_plus fceumm nestopia mupen64plus_next_gles3 flycast mednafen_psx_hw"
   ra_install() {   # $1 = apk: instala con reintentos si Play Protect lo frena
     local try=1 o
     while :; do
@@ -861,7 +864,7 @@ $(printf '%s\n' $EXTRA_PKGS)"
   }
   retroarch_paso() {
     local n=$1 RPKG RAPK RSHA RVC CABI BITS IVC have=0 dir st f c u ok=0 out bkr="" RA_ERR=""
-    paso "$n" "RetroArch con los emuladores del cuarto (--retroarch)"
+    paso "$n" "Videojuegos de la sala: RetroArch, PPSSPP y Daijishō (--juegos)"
     if inlist com.retroarch.aarch64 "$INSTALLED" && ! inlist com.retroarch.ra32 "$INSTALLED"; then CABI=arm64-v8a
     else case ",$ABIS," in *,armeabi-v7a,*) CABI=armeabi-v7a ;; *,arm64-v8a,*) CABI=arm64-v8a ;; *) CABI="" ;; esac; fi
     case "$CABI" in
@@ -875,8 +878,8 @@ $(printf '%s\n' $EXTRA_PKGS)"
     inlist "$RPKG" "$INSTALLED" && have=1
     if [ "$have" = 1 ]; then IVC=$(S dumpsys package "$RPKG" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1); bien "RetroArch ya está ($RPKG, versionCode ${IVC:-?})"
     else bien "RetroArch no está: se instala el oficial $RA_VER ($CABI)"; fi
-    case "$(S dumpsys window | grep -m1 mCurrentFocus)" in *"$RPKG"*)
-      aviso "RetroArch está abierto en el TV ahora mismo (alguien jugando): no se toca. Ciérralo y repite la línea."; RA_SUM="no (estaba abierto)"; return 0 ;;
+    case "$(S dumpsys window | grep -m1 mCurrentFocus)" in *"$RPKG"*|*org.ppsspp.ppsspp*|*com.magneticchen.daijishou*)
+      aviso "Hay un juego o el emulador abierto en el TV ahora mismo: no se toca. Ciérralo y repite la línea."; RA_SUM="no (estaba abierto)"; return 0 ;;
     esac
     if [ "$have" = 0 ] && [ "${FREE:-0}" -gt 0 ] && [ "$FREE" -lt 700000 ]; then
       aviso "Poco espacio en el TV ($((FREE / 1024)) MB; RetroArch necesita ~700 MB). No se instala."; RA_SUM="no (sin espacio)"; return 0
@@ -890,7 +893,7 @@ $(printf '%s\n' $EXTRA_PKGS)"
     if [ ! -f "$f" ] || [ "$(sha "$f")" != "$RSHA" ]; then rm -f "$f"; aviso "No se pudo bajar RetroArch oficial (o no coincide el sha256). No se instala."; RA_SUM="no (descarga)"; return 0; fi
     bien "RetroArch $RA_VER verificado (sha256 ${RSHA:0:12}…)"
     st="$dir/stage/lukra"; rm -rf "$dir/stage"; mkdir -p "$st/cores" "$st/info"
-    cp -R "$BUNDLE/retroarch/ext" "$BUNDLE/retroarch/ra" "$st/" && cp "$BUNDLE/retroarch/tv-retroarch.sh" "$st/" || { aviso "Faltan archivos de RetroArch en el paquete."; RA_SUM="no (paquete incompleto)"; return 0; }
+    cp -R "$BUNDLE/retroarch/ext" "$BUNDLE/retroarch/ra" "$st/"       && cp "$BUNDLE/retroarch/tv-games.sh" "$BUNDLE/retroarch/tv-retroarch.sh" "$st/"       && cp -R "$BUNDLE/ppsspp" "$BUNDLE/daijishou" "$BUNDLE/tiles" "$st/"       || { aviso "Faltan archivos de videojuegos en el paquete."; RA_SUM="no (paquete incompleto)"; return 0; }
     say "   Descargando los 7 núcleos oficiales ($CABI) de buildbot.libretro.com..."
     for c in $RA_CORES; do
       u="https://buildbot.libretro.com/nightly/android/latest/$CABI/${c}_libretro_android.so.zip"
@@ -907,11 +910,12 @@ $(printf '%s\n' $EXTRA_PKGS)"
       bien "Fichas de núcleos (info) oficiales: $(find "$st/info" -name '*.info' | wc -l | tr -d ' ')"
     else aviso "No se pudieron bajar las fichas de núcleos (info); RetroArch funciona igual"; fi
     if [ "$DRY" = 1 ]; then
-      sh -n "$st/tv-retroarch.sh" 2>>"$LOG" || bash -n "$st/tv-retroarch.sh" 2>>"$LOG" || aviso "tv-retroarch.sh tiene un error de sintaxis"
+      sh -n "$st/tv-games.sh" 2>>"$LOG" || bash -n "$st/tv-games.sh" 2>>"$LOG" || aviso "tv-games.sh tiene un error de sintaxis"
       if [ "$have" = 1 ] && [ "${IVC:-0}" -gt "$RVC" ]; then sim "RetroArch del TV es más nuevo ($IVC): no se reinstala"
       else sim "adb install -r -g $RAPK  (Google TV: Play Protect > Más detalles > Instalar de todas formas)"; fi
-      sim "respaldo de retroarch.cfg y opciones a $WORK/respaldos/; copiar retroarch.cfg, $ok núcleos, $(find "$st/ext/autoconfig" -name '*.cfg' | wc -l | tr -d ' ') perfiles de mandos, FCEUmm.opt, MAME 2003-Plus.opt, hiscore.dat"
-      sim "carpetas vacías en /sdcard/ROMs: Nintendo - NES, Arcade - Mame 2003 Plus, Nintendo - N64, SNK - NEO GEO, fbneo_1_0_0_3_best/{games,samples}"
+      sim "respaldo de retroarch.cfg y opciones a $WORK/respaldos/; copiar retroarch.cfg, $ok núcleos, $(find "$st/ext/autoconfig" -name '*.cfg' | wc -l | tr -d ' ') perfiles de mandos, opciones de la sala, hiscore.dat, PPSSPP, Daijishō y tile Retro games"
+      sim "carpetas vacías en /sdcard/ROMs: NES, N64, MAME, FBNEO, DREAMCAST, PS1 (los juegos van en la USB RETRO GAMES)"
+      sim "adb install -r -g PPSSPP 1.20.4 y Daijishō 1.5.0 oficiales"
       rm -rf "$dir/stage"; RA_SUM="simulado ($ok núcleos)"; return 0
     fi
     if [ "$have" = 1 ] && [ "${IVC:-0}" -gt "$RVC" ]; then bien "El RetroArch del TV es más nuevo que el $RA_VER: se deja (no se baja de versión)"
@@ -920,6 +924,29 @@ $(printf '%s\n' $EXTRA_PKGS)"
       if ra_install "$f"; then bien "RetroArch $RA_VER instalado"
       else aviso "RetroArch: $RA_ERR"; RA_SUM="no ($RA_ERR)"; rm -rf "$dir/stage"; return 0; fi
     fi
+    # PPSSPP y Daijishō oficiales (misma versión que el Cube de la sala)
+    local PP_VER=1.20.4 DJ_VER=1.5.0 PP_SHA=dd702a31270ecd68db37afee311d6efe08b1d4da9601d2750ce1a73bbd316c3f DJ_SHA=c09989b5d938f41cc1d53d2f38fa3b1261a40bc4d8dcf8367cce83353457df51
+    local GAMES_REL=https://github.com/coplic/luk-games-installer/releases/download/v2026-11-27a
+    local pf="$dir/ppsspp-$PP_VER.apk" df="$dir/Daijishou-$DJ_VER.apk"
+    if [ ! -f "$pf" ] || [ "$(sha "$pf")" != "$PP_SHA" ]; then
+      say "   Descargando PPSSPP $PP_VER oficial..."
+      dl "$GAMES_REL/ppsspp-$PP_VER.apk" "$pf.part" && mv "$pf.part" "$pf" || rm -f "$pf.part"
+    fi
+    if [ -f "$pf" ] && [ "$(sha "$pf")" = "$PP_SHA" ]; then
+      bien "PPSSPP $PP_VER verificado (sha256 ${PP_SHA:0:12}…)"
+      if ra_install "$pf"; then bien "PPSSPP $PP_VER instalado (datos conservados si ya estaba)"; else aviso "PPSSPP: $RA_ERR"; fi
+    else aviso "No se pudo bajar PPSSPP $PP_VER (sha256); se continúa con RetroArch y Daijishō"; fi
+    if [ ! -f "$df" ] || [ "$(sha "$df")" != "$DJ_SHA" ]; then
+      say "   Descargando Daijishō $DJ_VER oficial..."
+      dl "https://github.com/TapiocaFox/Daijishou/releases/download/v1.5.0/416.apk" "$df.part" && mv "$df.part" "$df" || rm -f "$df.part"
+      if [ ! -f "$df" ] || [ "$(sha "$df")" != "$DJ_SHA" ]; then
+        rm -f "$df.part"; dl "$GAMES_REL/Daijishou-$DJ_VER.apk" "$df.part" && mv "$df.part" "$df" || rm -f "$df.part"
+      fi
+    fi
+    if [ -f "$df" ] && [ "$(sha "$df")" = "$DJ_SHA" ]; then
+      bien "Daijishō $DJ_VER verificado (sha256 ${DJ_SHA:0:12}…)"
+      if ra_install "$df"; then bien "Daijishō $DJ_VER instalado (datos conservados si ya estaba)"; else aviso "Daijishō: $RA_ERR"; fi
+    else aviso "No se pudo bajar Daijishō $DJ_VER (sha256); se continúa con lo demás"; fi
     # Respaldo de la configuración que ya tenía (en la computadora) antes de pisarla
     local EXTD="/storage/emulated/0/Android/data/$RPKG/files" RAD=/storage/emulated/0/RetroArch
     if [ "$(S "[ -f $EXTD/retroarch.cfg ] && echo y")" = y ]; then
@@ -934,15 +961,19 @@ $(printf '%s\n' $EXTRA_PKGS)"
     A shell rm -rf /data/local/tmp/lukra >/dev/null 2>&1
     out=$(A push "$st" /data/local/tmp/ 2>&1 | tr -d '\r'); logq "ra push: $out"
     case "$out" in *error*|*failed*|*"No space"*) aviso "No se pudieron copiar los archivos de RetroArch al TV"; RA_SUM="no (copia)"; rm -rf "$dir/stage"; return 0 ;; esac
-    out=$(A shell sh /data/local/tmp/lukra/tv-retroarch.sh "$RPKG" "$SDK" "$CABI" 2>&1 | tr -d '\r'); logq "ra apply: $out"
+    out=$(A shell sh /data/local/tmp/lukra/tv-games.sh "$RPKG" "$SDK" "$CABI" 2>&1 | tr -d '\r'); logq "games apply: $out"
     A shell rm -rf /data/local/tmp/lukra >/dev/null 2>&1; rm -rf "$dir/stage"
     case "$out" in
-      *RA_OK*)
+      *RA_OK*|*GAMES_OK*)
         bien "Núcleos instalados en RetroArch: $(printf '%s' "$out" | sed -n 's/^RA_CORES //p' | head -1)"
-        bien "Configuración del cuarto puesta: $(printf '%s' "$out" | sed -n 's/^RA_OK //p' | head -1)"
+        bien "Configuración de la sala puesta: $(printf '%s' "$out" | sed -n 's/^RA_OK //p' | head -1)"
+        case "$out" in *PPSSPP_OK*) bien "PPSSPP configurado como en la sala" ;; esac
+        case "$out" in *DAI_OK*) bien "Plataformas de Daijishō en /sdcard/Daijishou/platforms/" ;; esac
+        case "$out" in *DOCK_ADD*|*TILE_OK*|*DOCK_OK*) bien "Daijishō en el inicio de Luk Home (ícono Retro games)" ;; esac
+        case "$out" in *"GAMES_USB none"*) aviso "No hay USB con carpetas NES/N64/PS1 conectada; los juegos van en la memoria RETRO GAMES" ;; *GAMES_USB*) bien "USB de juegos detectada" ;; esac
         case "$out" in *FALLARON*) aviso "Algún núcleo no se pudo instalar; se puede bajar en RetroArch: Menú principal > Actualizador en línea > Descargar núcleos" ;; esac
-        RA_SUM="RetroArch $RA_VER listo ($(printf '%s' "$out" | sed -n 's/^RA_CORES \([0-9]*\/[0-9]*\).*/\1/p' | head -1) núcleos)" ;;
-      *) aviso "RetroArch quedó instalado, pero la configuración falló: $(printf '%s' "$out" | grep RA_FAIL | head -1)"; RA_SUM="instalado, configuración falló" ;;
+        RA_SUM="RetroArch $RA_VER + PPSSPP + Daijishō listos ($(printf '%s' "$out" | sed -n 's/^RA_CORES \([0-9]*\/[0-9]*\).*/\1/p' | head -1) núcleos)" ;;
+      *) aviso "Las apps quedaron instaladas, pero la configuración falló: $(printf '%s' "$out" | grep -E 'GAMES_FAIL|RA_FAIL' | head -1)"; RA_SUM="instalado, configuración falló" ;;
     esac
     A shell input keyevent KEYCODE_HOME >/dev/null 2>&1   # volver al inicio (Luk Home) después de abrir/cerrar RetroArch
     return 0
@@ -1408,7 +1439,7 @@ EOS
     say ""
     say "${G}${B}  SIMULACIÓN TERMINADA SIN ERRORES — no se cambió nada en el TV.${N}"
     say "  Apps: $UPD_SUM"
-    [ -n "$RA_SUM" ] && say "  RetroArch: $RA_SUM"
+    [ -n "$RA_SUM" ] && say "  Videojuegos de la sala: $RA_SUM"
     [ -n "$KODI_SUM" ] && say "  Kodi: $KODI_SUM"
     say "  Respaldo de lectura: $BK"
     say "  Registro: $LOG"
@@ -1463,7 +1494,7 @@ EOS
   say "  • Botón del tiempo (arriba a la derecha): temperatura, pronóstico y \"Cambiar ciudad\"."
   say "  • Ajustes queda protegido con PIN."
   say "  • Apps: $UPD_SUM"
-  [ -n "$RA_SUM" ] && say "  • RetroArch: $RA_SUM (juegos en /sdcard/ROMs o en una memoria USB; sin ROMs ni BIOS)"
+  [ -n "$RA_SUM" ] && say "  • Videojuegos de la sala: $RA_SUM (juegos en la USB RETRO GAMES; sin ROMs ni BIOS en el instalador). Daijishō: importar plataformas de /sdcard/Daijishou/platforms/ y no activarlo como inicio."
   [ -n "$KODI_SUM" ] && say "  • Kodi: $KODI_SUM"
   say "  • Ya puedes cerrar esta ventana."
   say ""

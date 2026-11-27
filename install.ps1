@@ -22,14 +22,15 @@
 #   $APPS='netflix,youtube,disney'  apps del cliente que tambien van al inicio, despues de Stremio / IPTV Smarters /
 #                TizenTube (o el paquete exacto, ej. com.netflix.ninja; 'todas' = todas las que ya tiene). Las que no
 #                esten instaladas se saltan con un aviso. Si el TV ya tenia dock, se agregan al final. No instala nada.
-#   $RETROARCH=1  ADEMAS instala o actualiza RetroArch oficial (libretro) con la configuracion del TV del cuarto:
-#                retroarch.cfg, 7 nucleos (FinalBurn Neo, MAME 2003-Plus, FCEUmm, Mupen64Plus-Next, Flycast, Genesis
-#                Plus GX, PCSX ReARMed), opciones de FCEUmm y MAME 2003-Plus, mandos (autoconfig), hiscore.dat y
-#                carpetas de juegos vacias en /sdcard/ROMs. Sin ROMs ni BIOS.
+#   $JUEGOS=1 / $RETROARCH=1
+#                ADEMAS instala o actualiza las apps de videojuegos del Cube de la sala: RetroArch oficial 1.22.2,
+#                PPSSPP 1.20.4 y Daijisho 1.5.0, con la configuracion de la sala (7 nucleos: FinalBurn Neo,
+#                MAME 2003-Plus, FCEUmm, Nestopia, Mupen64Plus-Next, Flycast, Beetle PSX HW), mandos (8BitDo Pro 2)
+#                y Daijisho en el dock de Luk Home. Sin ROMs ni BIOS (van en la USB RETRO GAMES).
 #   $KODI=1      ADEMAS instala o actualiza Kodi 21.3 con el build de la sala (repos, addons y ajustes, sin cuentas:
 #                TorBox se vuelve a iniciar en POV, Umbrella y ResolveURL). BORRA los datos del Kodi que tenga el TV
 #                (antes los respalda en la computadora). $KODIREEMPLAZAR=1: cambia un Kodi incompatible (64 bits u otra version).
-#                Sin $RETROARCH / $KODI no se toca RetroArch ni Kodi.
+#                Sin $JUEGOS / $RETROARCH / $KODI no se toca RetroArch, PPSSPP, Daijisho ni Kodi.
 # PIN: 4 numeros, o 'sinpin' para no poner PIN.
 # Solo modo "launcher": no borra ni desinstala ninguna app del cliente. Lo unico que toca de apps es
 # Stremio / TizenTube (paso 8): si ya estan, las actualiza (adb install -r, conserva datos y sesiones) cuando
@@ -69,10 +70,10 @@
   $newDock = [bool]$NUEVODOCK -and "$NUEVODOCK" -ne '0'
   $noUpd = [bool]$NOUPDATE -and "$NOUPDATE" -ne '0'
   $noApps = [bool]$SINAPPS -and "$SINAPPS" -ne '0'
-  $retro = [bool]$RETROARCH -and "$RETROARCH" -ne '0'
+  $retro = (([bool]$RETROARCH -and "$RETROARCH" -ne '0') -or ([bool]$JUEGOS -and "$JUEGOS" -ne '0'))
   $kodiRepl = [bool]$KODIREEMPLAZAR -and "$KODIREEMPLAZAR" -ne '0'
   $kodiOpt = ([bool]$KODI -and "$KODI" -ne '0') -or $kodiRepl
-  $st.nstep = 8 + [int]$retro + [int]$kodiOpt   # 9.o / 10.o paso solo con $RETROARCH / $KODI
+  $st.nstep = 8 + [int]$retro + [int]$kodiOpt   # 9.o / 10.o paso solo con $JUEGOS / $RETROARCH / $KODI
   $btn = ''
   $b0 = "$BOTONES".Trim().ToLower()
   if (@('bloquear', 'on', 'si', '1', 'yes', 'true') -contains $b0) { $btn = 'on' }
@@ -240,13 +241,13 @@
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $dir)
   }
 
-  # ---------- RetroArch del cuarto (opcional: $RETROARCH=1) ----------
+  # ---------- Videojuegos de la sala (opcional: $JUEGOS=1 / $RETROARCH=1) ----------
   # Instala o actualiza (adb install -r, sin desinstalar) el RetroArch OFICIAL de buildbot.libretro.com (sha256 fijo)
   # y deja la configuracion del TV del cuarto: retroarch.cfg, 7 nucleos oficiales, opciones de FCEUmm / MAME 2003-Plus,
   # mandos (autoconfig), hiscore.dat y carpetas de juegos vacias. Nunca lleva ni borra ROMs, partidas, estados ni BIOS.
   # Antes de pisar la configuracion la respalda en la computadora. Lo del TV lo hace bundle\retroarch\tv-retroarch.sh.
   $RA_VER = '1.22.2'
-  $RA_CORES = @('fbneo', 'mame2003_plus', 'fceumm', 'mupen64plus_next_gles3', 'flycast', 'genesis_plus_gx', 'pcsx_rearmed')
+  $RA_CORES = @('fbneo', 'mame2003_plus', 'fceumm', 'nestopia', 'mupen64plus_next_gles3', 'flycast', 'mednafen_psx_hw')
   function RaInstall([string]$apk) {
     for ($try = 1; $try -le 3; $try++) {
       if ($platform -notlike 'Fire*') { Say '   Si en el TV sale "Bloqueada por Play Protect" / "App no segura": elige Mas detalles > Instalar de todas formas.' 'Yellow' }
@@ -280,7 +281,7 @@
     @{ vc = $vc; abi = $ab }
   }
   function RetroArchPaso([int]$n) {
-    Paso $n 'RetroArch con los emuladores del cuarto ($RETROARCH=1)'
+    Paso $n 'Videojuegos de la sala: RetroArch, PPSSPP y Daijisho ($JUEGOS=1)'
     $al = @("$abis" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     $cabi = ''
     if (($installed -contains 'com.retroarch.aarch64') -and -not ($installed -contains 'com.retroarch.ra32')) { $cabi = 'arm64-v8a' }
@@ -312,7 +313,11 @@
     try {
       Copy-Item -Recurse -Force (Join-Path $bundle 'retroarch\ext') $stg
       Copy-Item -Recurse -Force (Join-Path $bundle 'retroarch\ra') $stg
+      Copy-Item -Force (Join-Path $bundle 'retroarch\tv-games.sh') $stg
       Copy-Item -Force (Join-Path $bundle 'retroarch\tv-retroarch.sh') $stg
+      Copy-Item -Recurse -Force (Join-Path $bundle 'ppsspp') $stg
+      Copy-Item -Recurse -Force (Join-Path $bundle 'daijishou') $stg
+      Copy-Item -Recurse -Force (Join-Path $bundle 'tiles') $stg
     } catch { Aviso 'Faltan archivos de RetroArch en el paquete.'; $st.raSum = 'no (paquete incompleto)'; return }
     Say "   Descargando los 7 nucleos oficiales ($cabi) de buildbot.libretro.com..."
     $ok = 0
@@ -348,6 +353,34 @@
       if ($err) { Aviso "RetroArch: $err"; $st.raSum = "no ($err)"; Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $sroot; return }
       Bien "RetroArch $RA_VER instalado"
     }
+    $ppVer = '1.20.4'; $djVer = '1.5.0'
+    $ppSha = 'dd702a31270ecd68db37afee311d6efe08b1d4da9601d2750ce1a73bbd316c3f'
+    $djSha = 'c09989b5d938f41cc1d53d2f38fa3b1261a40bc4d8dcf8367cce83353457df51'
+    $gamesRel = 'https://github.com/coplic/luk-games-installer/releases/download/v2026-11-27a'
+    $pf = Join-Path $dir "ppsspp-$ppVer.apk"
+    $df = Join-Path $dir "Daijishou-$djVer.apk"
+    function NeedSha($file, $expect) { return -not ((Test-Path $file) -and ((Get-FileHash -Algorithm SHA256 $file).Hash.ToLower() -eq $expect)) }
+    if (NeedSha $pf $ppSha) {
+      Say "   Descargando PPSSPP $ppVer oficial..."
+      try { Invoke-WebRequest -Uri "$gamesRel/ppsspp-$ppVer.apk" -OutFile "$pf.part" -UseBasicParsing; Move-Item "$pf.part" $pf -Force } catch { }
+    }
+    if ((Test-Path $pf) -and ((Get-FileHash -Algorithm SHA256 $pf).Hash.ToLower() -eq $ppSha)) {
+      Bien "PPSSPP $ppVer verificado (sha256 $($ppSha.Substring(0,12))...)"
+      $err = RaInstall $pf
+      if ($err) { Aviso "PPSSPP: $err" } else { Bien "PPSSPP $ppVer instalado (datos conservados si ya estaba)" }
+    } else { Aviso "No se pudo bajar PPSSPP $ppVer (sha256); se continua con RetroArch y Daijisho" }
+    if (NeedSha $df $djSha) {
+      Say "   Descargando Daijisho $djVer oficial..."
+      try { Invoke-WebRequest -Uri 'https://github.com/TapiocaFox/Daijishou/releases/download/v1.5.0/416.apk' -OutFile "$df.part" -UseBasicParsing; Move-Item "$df.part" $df -Force } catch { }
+      if (NeedSha $df $djSha) {
+        try { Invoke-WebRequest -Uri "$gamesRel/Daijishou-$djVer.apk" -OutFile "$df.part" -UseBasicParsing; Move-Item "$df.part" $df -Force } catch { }
+      }
+    }
+    if ((Test-Path $df) -and ((Get-FileHash -Algorithm SHA256 $df).Hash.ToLower() -eq $djSha)) {
+      Bien "Daijisho $djVer verificado (sha256 $($djSha.Substring(0,12))...)"
+      $err = RaInstall $df
+      if ($err) { Aviso "Daijisho: $err" } else { Bien "Daijisho $djVer instalado (datos conservados si ya estaba)" }
+    } else { Aviso "No se pudo bajar Daijisho $djVer (sha256); se continua con lo demas" }
     $extd = "/storage/emulated/0/Android/data/$rpkg/files"; $rad = '/storage/emulated/0/RetroArch'
     if ((S "[ -f $extd/retroarch.cfg ] && echo y") -eq 'y') {
       $bkr = Join-Path $work "respaldos\retroarch-$ipName-$ts"; New-Item -ItemType Directory -Force -Path $bkr | Out-Null
@@ -361,7 +394,7 @@
     A shell rm -rf /data/local/tmp/lukra | Out-Null
     $out = A push $stg /data/local/tmp/; LogQ "ra push: $out"
     if ($out -match 'error|failed|No space') { Aviso 'No se pudieron copiar los archivos de RetroArch al TV'; $st.raSum = 'no (copia)'; Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $sroot; return }
-    $out = A shell sh /data/local/tmp/lukra/tv-retroarch.sh $rpkg $sdk $cabi; LogQ "ra apply: $out"
+    $out = A shell sh /data/local/tmp/lukra/tv-games.sh $rpkg $sdk $cabi; LogQ "games apply: $out"
     A shell rm -rf /data/local/tmp/lukra | Out-Null; Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $sroot
     if ($out -match 'RA_OK (.*)') {
       $okline = $Matches[1]
@@ -370,7 +403,7 @@
       Bien "Configuracion del cuarto puesta: $okline"
       if ($cl -match 'FALLARON') { Aviso 'Algun nucleo no se pudo instalar; se puede bajar en RetroArch: Menu principal > Actualizador en linea > Descargar nucleos' }
       $cn = ''; if ($cl -match '^(\d+/\d+)') { $cn = $Matches[1] }
-      $st.raSum = "RetroArch $RA_VER listo ($cn nucleos)"
+      $st.raSum = "RetroArch $RA_VER + PPSSPP + Daijisho listos ($cn nucleos)"
     } else {
       $fl = (($out -split "`n") | Where-Object { $_ -match 'RA_FAIL' } | Select-Object -First 1)
       Aviso "RetroArch quedo instalado, pero la configuracion fallo: $fl"; $st.raSum = 'instalado, configuracion fallo'
@@ -1464,7 +1497,7 @@
       Say ''
       Say '  SIMULACION TERMINADA SIN ERRORES - no se cambio nada en el TV.' 'Green'
       Say "  Apps: $($st.updSum)"
-      if ($st.raSum) { Say "  RetroArch: $($st.raSum)" }
+      if ($st.raSum) { Say "  Videojuegos de la sala: $($st.raSum)" }
       if ($st.kodiSum) { Say "  Kodi: $($st.kodiSum)" }
       Say "  Respaldo de lectura: $bk"
       Say "  Registro: $($st.log)"
@@ -1512,7 +1545,7 @@
     Say '  - Boton del tiempo (arriba a la derecha): temperatura, pronostico y "Cambiar ciudad".'
     Say '  - Ajustes queda protegido con PIN.'
     Say "  - Apps: $($st.updSum)"
-    if ($st.raSum) { Say "  - RetroArch: $($st.raSum) (juegos en /sdcard/ROMs o en una memoria USB; sin ROMs ni BIOS)" }
+    if ($st.raSum) { Say "  - Videojuegos de la sala: $($st.raSum) (juegos en la USB RETRO GAMES; sin ROMs ni BIOS en el instalador). Daijisho: importar plataformas de /sdcard/Daijishou/platforms/ y no activarlo como inicio." }
     if ($st.kodiSum) { Say "  - Kodi: $($st.kodiSum)" }
     Say '  - Ya puedes cerrar esta ventana.'
     Say ''

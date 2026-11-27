@@ -132,45 +132,37 @@ Extras opcionales:
 | Apps extra en el inicio (ver abajo) | 5.º valor, o `--apps netflix,youtube`, o `APPS=netflix,youtube` antes de `bash` | `$APPS='netflix,youtube';` |
 | Botones de apps del control sin efecto (ver abajo) | `--bloquear-botones` (volver: `--desbloquear-botones`) | `$BOTONES='bloquear';` (volver: `$BOTONES='normal';`) |
 | Estilo de las tarjetas del inicio (ver abajo) | `--estilo=oscuro` o `--estilo=colores` (o `ESTILO=colores` antes de `bash`) | `$ESTILO='oscuro';` o `$ESTILO='colores';` |
-| **RetroArch** con los emuladores del cuarto (ver abajo) | `--retroarch` (o `RETROARCH=1` antes de `bash`) | `$RETROARCH=1;` |
+| **Videojuegos de la sala** (RetroArch, PPSSPP y Daijishō; ver abajo) | `--juegos` o `--retroarch` (o `JUEGOS=1` / `RETROARCH=1` antes de `bash`) | `$JUEGOS=1;` o `$RETROARCH=1;` |
 | **Kodi** con el build de la sala (ver abajo) | `--kodi` (o `KODI=1` antes de `bash`) | `$KODI=1;` |
 | Con `--kodi`: cambiar un Kodi incompatible (64 bits u otra versión) | `--reemplazar-kodi` | `$KODIREEMPLAZAR=1;` |
 
-### RetroArch y Kodi (opcionales, 2026-11-10a)
+### Videojuegos de la sala y Kodi (opcionales)
 
-Sin `--retroarch` / `--kodi` (Windows `$RETROARCH` / `$KODI`) el instalador **no toca RetroArch ni Kodi** y hace
+Sin `--juegos` / `--retroarch` / `--kodi` (Windows `$JUEGOS` / `$RETROARCH` / `$KODI`) el instalador **no toca RetroArch, PPSSPP, Daijishō ni Kodi** y hace
 exactamente lo mismo que antes (pasos 1–8). Con ellos agrega el paso 9 y/o 10, **después** de que Luk Home quedó instalado
 y comprobado (si fallan, Luk Home queda bien igual). Se pueden usar juntos o por separado y con cualquier otra opción.
 
-**Mac** (Luk Home + RetroArch + Kodi):
+**Mac** (Luk Home + videojuegos de la sala + Kodi):
 ```bash
-curl -fsSL https://raw.githubusercontent.com/coplic/luk-home-installer/main/install.sh | bash -s -- 192.168.0.x 1234 real-madrid,real-madrid-2,navidad,terror,american-sports,autos,animales,mar,barcos,espacio,paisajes auto netflix,youtube,disney --bloquear-botones --estilo=oscuro --retroarch --kodi
+curl -fsSL https://raw.githubusercontent.com/coplic/luk-home-installer/main/install.sh | bash -s -- 192.168.0.x 1234 real-madrid,real-madrid-2,navidad,terror,american-sports,autos,animales,mar,barcos,espacio,paisajes auto netflix,youtube,disney --bloquear-botones --estilo=oscuro --juegos --kodi
 ```
 
-**Windows** (Luk Home + RetroArch + Kodi):
+**Windows** (Luk Home + videojuegos de la sala + Kodi):
 ```powershell
-$IP='192.168.0.x'; $PIN='1234'; $THEME='real-madrid,real-madrid-2,navidad,terror,american-sports,autos,animales,mar,barcos,espacio,paisajes'; $CIUDAD='auto'; $APPS='netflix,youtube,disney'; $BOTONES='bloquear'; $ESTILO='oscuro'; $RETROARCH=1; $KODI=1; [Net.ServicePointManager]::SecurityProtocol='Tls12'; irm https://raw.githubusercontent.com/coplic/luk-home-installer/main/install.ps1 | iex
+$IP='192.168.0.x'; $PIN='1234'; $THEME='real-madrid,real-madrid-2,navidad,terror,american-sports,autos,animales,mar,barcos,espacio,paisajes'; $CIUDAD='auto'; $APPS='netflix,youtube,disney'; $BOTONES='bloquear'; $ESTILO='oscuro'; $JUEGOS=1; $KODI=1; [Net.ServicePointManager]::SecurityProtocol='Tls12'; irm https://raw.githubusercontent.com/coplic/luk-home-installer/main/install.ps1 | iex
 ```
 
-Solo uno de los dos: quita `--kodi` / `$KODI=1;` o `--retroarch` / `$RETROARCH=1;`.
+Solo uno de los dos extras: quita `--kodi` / `$KODI=1;` o `--juegos` / `$JUEGOS=1;` (equivalente: `--retroarch` / `$RETROARCH=1;`).
 
-**RetroArch (`--retroarch`, paso 9)** — deja el TV como el **cuarto** (onn 192.168.0.249):
-- Si falta, instala el **RetroArch 1.22.2 oficial** de `buildbot.libretro.com/stable/1.22.2/android/`
-  (`RetroArch_ra32.apk`, sha256 `9e964f53…803f`, el mismo de la sala y el cuarto; en un TV solo de 64 bits,
-  `RetroArch_aarch64.apk` sha256 `7bd5d208…d213`). Si ya está, lo actualiza **en su lugar** (`adb install -r`, sin
-  desinstalar, conserva todo); si el TV tiene uno **más nuevo**, no lo toca (nunca baja de versión).
-- **7 núcleos oficiales** para el procesador del TV (armeabi-v7a o arm64-v8a), bajados en el momento de
-  `buildbot.libretro.com/nightly/android/latest/`: FinalBurn Neo, MAME 2003-Plus, FCEUmm, Mupen64Plus-Next GLES3,
-  Flycast, Genesis Plus GX y PCSX ReARMed. Los instala el propio RetroArch con su `CoreSideloadActivity` oficial
-  (RetroArch se abre y se cierra solo unas veces). Más las fichas oficiales de núcleos (`info.zip`).
-- `retroarch.cfg` del cuarto (menú Ozone, mandos, 8BitDo Pro 2 reservado para el jugador 1, etc.). Se quedan los valores
-  propios del TV (ruta del APK, carpeta de núcleos, versión de recursos, audio); las fichas van a `Android/data/<app>/files/info`.
-- Opciones de núcleo `FCEUmm.opt` y `MAME 2003-Plus.opt`, 438 perfiles de mandos (`autoconfig`, incl. 8BitDo) y
-  `hiscore.dat` de MAME 2003-Plus (solo si falta).
-- Carpetas de juegos **vacías** en `/sdcard/ROMs/`: `Nintendo - NES`, `Arcade - Mame 2003 Plus`, `Nintendo - N64`,
-  `SNK - NEO GEO`, `fbneo_1_0_0_3_best/games` y `fbneo_1_0_0_3_best/samples`.
-- **No lleva ROMs, BIOS ni partidas** (saves/states). Nunca borra ni pisa ROMs, partidas, estados ni BIOS del TV: solo
-  agrega. Antes de pisar `retroarch.cfg` y las `.opt` los **respalda en la computadora** (`respaldos/retroarch-IP-fecha/`).
+**Videojuegos de la sala (`--juegos` o `--retroarch`, paso 9)** — deja el TV como el **Cube de la sala** (192.168.0.122), las apps nativas (no los addons de Kodi):
+- **RetroArch 1.22.2 oficial** de `buildbot.libretro.com` (`RetroArch_ra32.apk`, sha256 `9e964f53…803f`; en un TV solo de 64 bits, `RetroArch_aarch64.apk` sha256 `7bd5d208…d213`). Si ya está, se actualiza en su lugar (`adb install -r`); si el TV tiene uno más nuevo, no se baja de versión.
+- **PPSSPP 1.20.4** (sha256 `dd702a31…16c3f`) y **Daijishō 1.5.0** oficial (sha256 `c09989b5…7df51`), con la misma configuración de mandos y ajustes de la sala. Daijishō se agrega al dock de Luk Home con el ícono «Retro games». No se activa como inicio ni su accesibilidad.
+- **7 núcleos oficiales** (armeabi-v7a o arm64-v8a) de `buildbot.libretro.com/nightly/android/latest/`: FinalBurn Neo, MAME 2003-Plus, FCEUmm, Nestopia, Mupen64Plus-Next GLES3, Flycast y Beetle PSX HW. Los instala el propio RetroArch (`CoreSideloadActivity`). Más las fichas oficiales (`info.zip`).
+- `retroarch.cfg` de la sala (menú Ozone, mandos, 8BitDo Pro 2 reservado para el jugador 1, `menu_swap_ok_cancel_buttons`, etc.). Se quedan los valores propios del TV (ruta del APK, carpeta de núcleos, versión de recursos, audio).
+- Opciones de núcleo de la sala (FCEUmm, Nestopia, MAME 2003-Plus, Mupen64Plus-Next, FinalBurn Neo, Flycast, Beetle PSX HW), perfiles de mandos (`autoconfig`, incl. 8BitDo) y `hiscore.dat` de MAME 2003-Plus (solo si falta).
+- Carpetas vacías en `/sdcard/ROMs/`: `NES`, `N64`, `MAME`, `FBNEO`, `DREAMCAST`, `PS1`. Los juegos van en la memoria USB **RETRO GAMES** (o una con esas mismas carpetas). Si esa USB está conectada al instalar, se copian al TV solo las BIOS de PS1 que falten (`scph5500/5501/5502.bin` desde `_BIOS/PS1/LISTOS-PARA-EL-EMULADOR`); el instalador **no las publica**.
+- **No lleva ROMs, BIOS ni partidas.** Nunca borra ni pisa ROMs, partidas, estados ni BIOS del TV: solo agrega. Antes de pisar `retroarch.cfg` y las `.opt` los **respalda en la computadora**.
+- En un TV nuevo, Daijishō necesita un paso la primera vez (su base privada no se puede copiar sin root): **Ajustes > Biblioteca > Importar plataforma** y los JSON de `/sdcard/Daijishou/platforms/`; las rutas están en `/sdcard/Daijishou/RUTAS.txt`. El paquete independiente está en [coplic/luk-games-installer](https://github.com/coplic/luk-games-installer).
 - **Play Protect (Google TV / onn):** puede frenar la instalación ("Bloqueada por Play Protect" / "App no segura"). En
   la pantalla del TV elige **Más detalles > Instalar de todas formas**; el instalador avisa y reintenta (3 veces). No hace
   falta (ni se debe) apagar Play Protect.
@@ -366,7 +358,7 @@ La primera vez el TV pregunta **"¿Permitir la depuración USB?"** → marcar "P
    **LISTO** con una línea `Apps: …` (p. ej. `Stremio 1.9.12 → 1.10.4 · IPTV Smarters 4.0.6 → 3.1.5.1 gratis (login y listas borrados) · TizenTube al día`).
    El paso 8 corre cuando Luk Home ya quedó instalado y comprobado: si falla o se cancela, Luk Home queda bien igual.
 
-9. **RetroArch** (solo con `--retroarch` / `$RETROARCH=1`): ver "RetroArch y Kodi (opcionales)" arriba.
+9. **Videojuegos de la sala** (solo con `--juegos` / `--retroarch` / `$JUEGOS=1` / `$RETROARCH=1`): ver "Videojuegos de la sala y Kodi (opcionales)" arriba.
 10. **Kodi** (solo con `--kodi` / `$KODI=1`): ver "RetroArch y Kodi (opcionales)" arriba.
 
 Si algo falla en los pasos 6–7, **devuelve los ajustes del botón Inicio (y el acceso de uso en Fire OS 6) como estaban** antes de salir.
@@ -440,9 +432,11 @@ bundle/
   tiles/<paquete>.png + .txt   íconos y nombres personalizados
   logo.png                  logo de la marca (Coplic), arriba a la derecha debajo de Temas/Ajustes
   rotate.txt                20 (segundos)
-  retroarch/                --retroarch: tv-retroarch.sh (corre en el TV), cores.txt, ext/retroarch.cfg,
-                            ext/autoconfig/ (mandos), ra/config/*/*.opt, ra/system/mame2003-plus/hiscore.dat
-                            (el APK y los núcleos se bajan de buildbot.libretro.com; sin ROMs ni BIOS)
+  retroarch/                --juegos / --retroarch: tv-games.sh (corre en el TV), cores.txt, ext/retroarch.cfg,
+                            ext/autoconfig/ (mandos), ra/config/*/*.opt, ra/system (hiscore.dat, mupen64plus.ini)
+  ppsspp/                   ppsspp.ini y controls.ini de la sala
+  daijishou/platforms/      JSON oficiales de plataformas para importar en Daijishō
+                            (los APK y núcleos se bajan de fuentes oficiales / el release luk-games-installer; sin ROMs ni BIOS)
   kodi/kodi-sala.sh         --kodi en Mac (el instalador individual del Kodi de la sala); el build va en el Release kodi-build-2026-11-27
 ```
 
@@ -450,6 +444,7 @@ Los tres APK son compilaciones *debug* firmadas con la misma llave (necesario pa
 
 ## Cambios
 
+- **2026-11-27b:** `--juegos` (alias de `--retroarch`; Windows `$JUEGOS=1` o `$RETROARCH=1`) instala las **apps de videojuegos del Cube de la sala** (no los addons de Kodi): RetroArch 1.22.2, PPSSPP 1.20.4 y Daijishō 1.5.0, con la configuración actual de la sala (7 núcleos: FinalBurn Neo, MAME 2003-Plus, FCEUmm, Nestopia, Mupen64Plus-Next, Flycast, Beetle PSX HW; mandos y 8BitDo Pro 2 reservado). Daijishō se agrega al dock con el ícono Retro games (sin activarlo como inicio ni su accesibilidad). Sin ROMs ni BIOS; los juegos van en la USB «RETRO GAMES». El instalador independiente está en [coplic/luk-games-installer](https://github.com/coplic/luk-games-installer) (release `v2026-11-27a`). Los APK de Luk Home, el build de Kodi de `--kodi` (2026-11-27a / `kodi-build-2026-11-27`), temas y el paso 8 no cambian.
 - **2026-11-27a:** El build de Kodi de `--kodi` (Windows `$KODI=1;`) y del instalador individual (`bundle/kodi/kodi-sala.sh`) ahora es el del **Cube de la sala** (Fire TV Cube, 192.168.0.122), tomado el 2026-11-27 en solo lectura (Luk Home en primer plano; no se detuvo ni modificó Kodi): Release **`kodi-build-2026-11-27`**, `kodi-sala.zip` de 125.005.117 bytes, sha256 `3d325e43…1ec9`. Queda idéntico al de la sala (skin Arctic Zephyr Mod, menú con Películas / series, Deportes live, Repeticiones, TV, Anime / novelas, X, Ajustes, fondo, favoritos, fuentes y teclas), **sin los addons y repos de videojuegos** (IAGL, repository.zachmorris, script.module.archive_tool, game.libretro y 11 núcleos, 22 perfiles game.controller.*). El menú de la sala ya no tenía acceso Juegos (el ítem X apunta a Cumination y se dejó igual). 72 addons, 7 repositorios, sin credenciales (TorBox se vuelve a iniciar en POV, Umbrella y ResolveURL), sin ROMs ni partidas. Los builds anteriores (`kodi-build-2026-11-10` y `kodi-build-2026-11-09`) siguen publicados. Los APK de Luk Home (2026-11-10b), `SHA256SUMS`, temas, `--retroarch` y los pasos 1–9 no cambian.
 - **2026-11-18a:** Tema personalizado nuevo **`gta-vi`** (botón Temas: "GTA VI"), 21 fondos 1920×1080 (12 de Rafael intercaladas con 9 nuevas al estilo key-art oficial de Vice City / Leonida; logos oficiales VI / Grand Theft Auto VI). No está en `order.txt` ni en las líneas genéricas de copiar y pegar: un cliente genérico no lo recibe. Se pide por nombre (`gta-vi` o `gta-vi,todos` para que quede como tema inicial junto a todos los incluidos; `gta-vi,` para instalar solo ese). Los APK, `SHA256SUMS`, el paso 8 (Troypoint, Stremio, TizenTube) y las opciones no cambian.
 - **2026-11-11a:** Temas personalizados nuevos **`barcelona-cule`** (botón Temas: "Barcelona culé") e **`inter-miami-messi`**
