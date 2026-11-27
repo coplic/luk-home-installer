@@ -210,5 +210,11 @@ else
   echo "DOCK_SKIP no-luk-home"
 fi
 
+# Recarga Luk Home para que el dock (Daijishō) se vea al momento.
+if pm path "$LUK" 2>/dev/null | grep -q package:; then
+  am start -n "$LUK/.HomeActivity" --ez reload true >/dev/null 2>&1
+  echo "RELOAD_OK"
+fi
+
 rm -rf "$D"
 echo "GAMES_OK ra=$RA_OK usb=${USB:-none}"

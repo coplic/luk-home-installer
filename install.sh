@@ -42,8 +42,9 @@
 #                    Flycast, Beetle PSX HW), mandos (8BitDo Pro 2), opciones, hiscore.dat y Daijishō en el dock
 #                    de Luk Home. Sin ROMs ni BIOS (van en la USB RETRO GAMES). (También JUEGOS=1 / RETROARCH=1)
 #   --kodi           ADEMÁS instala o actualiza Kodi 21.3 con el build de la sala (repos, addons y ajustes, sin
-#                    cuentas: TorBox se vuelve a iniciar en POV, Umbrella y ResolveURL). BORRA los datos del Kodi que
-#                    tenga el TV (antes los respalda en la computadora). (También KODI=1)
+#                    cuentas: TorBox se vuelve a iniciar en POV, Umbrella y ResolveURL) y lo agrega al dock de Luk Home
+#                    (después de Stremio, IPTV Smarters, TizenTube y las APPS extra; sin duplicar). BORRA los datos del
+#                    Kodi que tenga el TV (antes los respalda en la computadora). (También KODI=1)
 #   --reemplazar-kodi  con --kodi: si el TV tiene un Kodi incompatible (64 bits u otra versión), lo cambia.
 #                    Sin --juegos / --retroarch / --kodi no se toca RetroArch, PPSSPP, Daijishō ni Kodi.
 #
@@ -693,6 +694,44 @@ $(printf '%s\n' $EXTRA_PKGS)"
       *) aviso "Pulsa el botón Inicio (la casita) del control para volver a Luk Home." ;;
     esac
   }
+  # Agrega una app ya instalada al final del dock (sin duplicar), copia su ícono si el paquete lo trae, y recarga Luk Home.
+  dock_add_pkg() {
+    local p="$1" label="$2" cur have d out already=0
+    [ -n "$p" ] || return 0
+    if [ "$DRY" = 1 ]; then
+      sim "agregar $label ($p) al dock de Luk Home si no está (sin duplicar) y recargar (am start --ez reload true)"
+      return 0
+    fi
+    case "$(S pm path "$PKG")" in *package:*) ;; *) aviso "No pude agregar $label al inicio (Luk Home no aparece instalado)"; return 0 ;; esac
+    case "$(S pm path "$p")" in *package:*) ;; *) aviso "No pude agregar $label al inicio (no está instalada)"; return 0 ;; esac
+    cur=$(S run-as "$PKG" cat files/dock.txt)
+    case "$cur" in *"No such file"*|*"run-as:"*|'') aviso "No pude agregar $label al inicio (no hay dock.txt)"; return 0 ;; esac
+    have=" $(printf '%s\n' "$cur" | grep -v '^#' | tr -d ' \r' | tr '\n' ' ') "
+    inlist "$p" "$have" && already=1
+    d=$(mktemp -d "${TMPDIR:-/tmp}/lukdock.XXXXXX")/lukhome; mkdir -p "$d/tiles"
+    printf '%s\n' "$cur" | tr -d '\r' > "$d/dock.txt"
+    [ "$already" = 1 ] || echo "$p" >> "$d/dock.txt"
+    if [ -f "$BUNDLE/tiles/$p.png" ]; then
+      cp "$BUNDLE/tiles/$p.png" "$d/tiles/"
+      [ -f "$BUNDLE/tiles/$p.txt" ] && cp "$BUNDLE/tiles/$p.txt" "$d/tiles/"
+    fi
+    cp "$BUNDLE/tv-apply.sh" "$d/tv-apply.sh"
+    logq "dock_add_pkg: $p label=$label already=$already dock=$(grep -v '^#' "$d/dock.txt" | tr '\n' ' ')"
+    A shell rm -rf /data/local/tmp/lukhome >/dev/null 2>&1
+    out=$(A push "$d" /data/local/tmp/ 2>&1 | tr -d '\r'); logq "push dock-add: $out"
+    out=$(A shell sh /data/local/tmp/lukhome/tv-apply.sh 2>&1 | tr -d '\r'); logq "apply dock-add: $out"
+    A shell rm -rf /data/local/tmp/lukhome >/dev/null 2>&1
+    rm -rf "$(dirname "$d")"
+    case "$out" in
+      *LUK_APPLY_OK*)
+        DOCK_TOUCHED=1
+        if [ "$already" = 1 ]; then bien "Dock: $label ya estaba en el inicio"
+        else bien "Dock: se agregó $label al inicio"; fi ;;
+      *) aviso "No pude agregar $label al inicio; se puede poner a mano en Editar inicio" ;;
+    esac
+    A shell am start -n "$PKG/.HomeActivity" --ez reload true >>"$LOG" 2>&1
+    return 0
+  }
   # IPTV Smarters: SOLO de Troypoint. Lee el enlace de IPTV Smarters del Troypoint Toolbox (MediaFire) cada vez.
   # Si es el de la 3.1.5.1 (o no se pudo leer la página) => la 3.1.5.1 fija (sha256 conocido). Si Troypoint enlaza
   # otro archivo, se baja y solo se usa si es com.nst.iptvsmarterstvbox, MÁS NUEVA (versionCode mayor) y firmada
@@ -998,8 +1037,18 @@ $(printf '%s\n' $EXTRA_PKGS)"
   }
   extras() {   # pasos opcionales después del 8
     local k=9
-    if [ "$RETRO" = 1 ]; then retroarch_paso $k; k=$((k + 1)); fi
-    if [ "$KODI_OPT" = 1 ]; then kodi_paso $k; fi
+    if [ "$RETRO" = 1 ]; then
+      retroarch_paso $k; k=$((k + 1))
+      if [ -n "$RA_SUM" ] && [ "${RA_SUM#no (}" = "$RA_SUM" ]; then
+        dock_add_pkg com.magneticchen.daijishou "Retro games"
+      fi
+    fi
+    if [ "$KODI_OPT" = 1 ]; then
+      kodi_paso $k
+      if [ -n "$KODI_SUM" ] && [ "${KODI_SUM#no (}" = "$KODI_SUM" ]; then
+        dock_add_pkg org.xbmc.kodi "Kodi"
+      fi
+    fi
     return 0
   }
 

@@ -28,7 +28,8 @@
 #                MAME 2003-Plus, FCEUmm, Nestopia, Mupen64Plus-Next, Flycast, Beetle PSX HW), mandos (8BitDo Pro 2)
 #                y Daijisho en el dock de Luk Home. Sin ROMs ni BIOS (van en la USB RETRO GAMES).
 #   $KODI=1      ADEMAS instala o actualiza Kodi 21.3 con el build de la sala (repos, addons y ajustes, sin cuentas:
-#                TorBox se vuelve a iniciar en POV, Umbrella y ResolveURL). BORRA los datos del Kodi que tenga el TV
+#                TorBox se vuelve a iniciar en POV, Umbrella y ResolveURL) y lo agrega al dock de Luk Home (despues
+#                de Stremio, IPTV Smarters, TizenTube y las APPS extra; sin duplicar). BORRA los datos del Kodi que tenga el TV
 #                (antes los respalda en la computadora). $KODIREEMPLAZAR=1: cambia un Kodi incompatible (64 bits u otra version).
 #                Sin $JUEGOS / $RETROARCH / $KODI no se toca RetroArch, PPSSPP, Daijisho ni Kodi.
 # PIN: 4 numeros, o 'sinpin' para no poner PIN.
@@ -43,7 +44,7 @@
 # (Este archivo es solo ASCII a proposito: asi se lee igual en cualquier consola de Windows.)
 
 & {
-  param($IP, $PIN, $THEME, $DRYRUN, $NUEVODOCK, $BURL, $ADBOVR, $HOMEDIR, $NOUPDATE, $CIUDAD, $APPS, $BOTONES, $ESTILO, $SINAPPS, $RETROARCH, $KODI, $KODIREEMPLAZAR)
+  param($IP, $PIN, $THEME, $DRYRUN, $NUEVODOCK, $BURL, $ADBOVR, $HOMEDIR, $NOUPDATE, $CIUDAD, $APPS, $BOTONES, $ESTILO, $SINAPPS, $JUEGOS, $RETROARCH, $KODI, $KODIREEMPLAZAR)
 
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
@@ -78,12 +79,15 @@
   $b0 = "$BOTONES".Trim().ToLower()
   if (@('bloquear', 'on', 'si', '1', 'yes', 'true') -contains $b0) { $btn = 'on' }
   elseif (@('normal', 'desbloquear', 'off', 'no', '0', 'false') -contains $b0) { $btn = 'off' }
-  # Estilo de las tarjetas del inicio (files/dock-style.txt, 2026-11-02d): oscuro | colores | vacio = no cambiar
+  # Estilo de las tarjetas del inicio (files/dock-style.txt, 2026-11-02d): oscuro | colores | vacio = no cambiar.
+  # En PowerShell $estilo y $ESTILO son la MISMA variable (no distingue mayusculas): hay que copiar el
+  # parametro a otro nombre ANTES de vaciar $estilo, si no $ESTILO='colores' se pierde y no se escribe dock-style.txt.
+  $estiloVal = "$ESTILO"
   $estilo = ''; $estiloBad = ''
-  $e0 = "$ESTILO".Trim().ToLower()
+  $e0 = $estiloVal.Trim().ToLower()
   if (@('oscuro', 'oscura', 'dark', 'negro', 'normal') -contains $e0) { $estilo = 'oscuro' }
   elseif (@('colores', 'color', 'colors', 'colorido', 'colorida', 'brillante') -contains $e0) { $estilo = 'colores' }
-  elseif ($e0) { $estiloBad = "$ESTILO" }
+  elseif ($e0) { $estiloBad = $estiloVal }
   # Ciudad del tiempo (files/weather.txt): una linea, max. 80 caracteres; auto/automatica/ip = por internet
   $city = ("$CIUDAD" -replace "[`r`n`t]", ' ').Trim()
   if ($city.Length -gt 80) { $city = $city.Substring(0, 80).Trim() }
@@ -536,8 +540,15 @@
   }
   function Extras {
     $k = 9
-    if ($retro) { try { RetroArchPaso $k } catch { Aviso "RetroArch: error inesperado: $($_.Exception.Message)"; LogQ ($_ | Out-String); $st.raSum = 'no (error)' }; $k++ }
-    if ($kodiOpt) { try { KodiPaso $k } catch { Aviso "Kodi: error inesperado: $($_.Exception.Message)"; LogQ ($_ | Out-String); $st.kodiSum = 'no (error)' } }
+    if ($retro) {
+      try { RetroArchPaso $k } catch { Aviso "RetroArch: error inesperado: $($_.Exception.Message)"; LogQ ($_ | Out-String); $st.raSum = 'no (error)' }
+      if ($st.raSum -and $st.raSum -notlike 'no (*') { DockAddPkg 'com.magneticchen.daijishou' 'Retro games' }
+      $k++
+    }
+    if ($kodiOpt) {
+      try { KodiPaso $k } catch { Aviso "Kodi: error inesperado: $($_.Exception.Message)"; LogQ ($_ | Out-String); $st.kodiSum = 'no (error)' }
+      if ($st.kodiSum -and $st.kodiSum -notlike 'no (*') { DockAddPkg 'org.xbmc.kodi' 'Kodi' }
+    }
   }
 
   # ---------- apps del cliente (paso 8) ----------
@@ -994,6 +1005,45 @@
     LogQ "volver_luk: $top"
     if ("$top" -match [regex]::Escape($PKG)) { Bien ("Luk Home de nuevo en pantalla" + $(if ($st.dockTouched) { ', con el dock al dia' } else { '' })) }
     else { Aviso 'Pulsa el boton Inicio (la casita) del control para volver a Luk Home.' }
+  }
+  # Agrega una app ya instalada al final del dock (sin duplicar), copia su icono si el paquete lo trae, y recarga Luk Home.
+  function DockAddPkg([string]$p, [string]$label) {
+    if (-not $p) { return }
+    if ($dry) { Sim "agregar $label ($p) al dock de Luk Home si no esta (sin duplicar) y recargar (am start --ez reload true)"; return }
+    if ((S pm path $PKG) -notmatch 'package:') { Aviso "No pude agregar $label al inicio (Luk Home no aparece instalado)"; return }
+    if ((S pm path $p) -notmatch 'package:') { Aviso "No pude agregar $label al inicio (no esta instalada)"; return }
+    $cur = S run-as $PKG cat files/dock.txt
+    if ($cur -match 'No such file|run-as:' -or -not "$cur".Trim()) { Aviso "No pude agregar $label al inicio (no hay dock.txt)"; return }
+    $cur = $cur -replace "`r", ''
+    $curPk = @($cur -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
+    $needDock = $curPk -notcontains $p
+    $tp = Join-Path $bundle "tiles\$p.png"
+    $needTile = Test-Path $tp
+    $root = Join-Path ([IO.Path]::GetTempPath()) ("lukdock-" + [guid]::NewGuid().ToString('N'))
+    $d = Join-Path $root 'lukhome'; New-Item -ItemType Directory -Force -Path (Join-Path $d 'tiles') | Out-Null
+    $txt = $cur.TrimEnd("`n") + "`n"
+    if ($needDock) { $txt += "$p`n" }
+    WriteLF (Join-Path $d 'dock.txt') $txt
+    if ($needTile) {
+      Copy-Item $tp -Destination (Join-Path $d 'tiles')
+      $tt = Join-Path $bundle "tiles\$p.txt"; if (Test-Path $tt) { Copy-Item $tt -Destination (Join-Path $d 'tiles') }
+    }
+    Copy-Item -Path (Join-Path $bundle 'tv-apply.sh') -Destination $d
+    $dockNow = @($curPk); if ($needDock) { $dockNow += $p }
+    LogQ "dock_add: $p label=$label needDock=$needDock needTile=$needTile dock=$($dockNow -join ' ')"
+    try {
+      A shell rm -rf /data/local/tmp/lukhome | Out-Null
+      $out = A push $d /data/local/tmp/; LogQ "push dock-add: $out"
+      $out = A shell sh /data/local/tmp/lukhome/tv-apply.sh; LogQ "apply dock-add: $out"
+      A shell rm -rf /data/local/tmp/lukhome | Out-Null
+      if ($out -match 'LUK_APPLY_OK') {
+        $st.dockTouched = $true
+        if ($needDock) { Bien "Dock: se agrego $label al inicio" } else { Bien "Dock: $label ya estaba en el inicio" }
+      } else {
+        Aviso ("No pude agregar $label al inicio (" + ((($out -split "`n") | Where-Object { $_ -match 'LUK_APPLY_FAIL' } | Select-Object -First 1)) + '); se puede poner a mano en Editar inicio')
+      }
+    } finally { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $root }
+    LogQ (A shell am start -n "$PKG/.HomeActivity" --ez reload true)
   }
   # IPTV Smarters (2026-11-03b): siempre la gratis de Troypoint (ver SmartersTarget). Si falta, se instala.
   # Si el TV tiene una de Troypoint (misma firma) mas vieja, se actualiza con "adb install -r" (conserva login y
@@ -1568,4 +1618,4 @@
   finally {
     if (-not $st.success) { try { RestoreAcc } catch { } }
   }
-} $IP $PIN $THEME $DRYRUN $NUEVODOCK $LUK_BUNDLE_URL $LUK_ADB $LUK_HOME_DIR $NOUPDATE $CIUDAD $APPS $BOTONES $ESTILO $SINAPPS $RETROARCH $KODI $KODIREEMPLAZAR
+} $IP $PIN $THEME $DRYRUN $NUEVODOCK $LUK_BUNDLE_URL $LUK_ADB $LUK_HOME_DIR $NOUPDATE $CIUDAD $APPS $BOTONES $ESTILO $SINAPPS $JUEGOS $RETROARCH $KODI $KODIREEMPLAZAR
