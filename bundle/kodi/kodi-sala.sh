@@ -26,9 +26,9 @@ set -u
 main() {
   # ======== CONFIGURACIÓN DEL REPO (cambiar al publicar) ========
   local GITHUB_REPO="coplic/luk-home-installer"   # mismo repo del instalador de Luk Home
-  local RELEASE_TAG="kodi-build-2026-11-10"        # Release con el paquete (más de 100 MB: no va en git)
+  local RELEASE_TAG="kodi-build-2026-11-27"        # Release con el paquete (más de 100 MB: no va en git)
   local ASSET="kodi-sala.zip"                  # nombre del archivo subido al Release
-  local ZIP_SHA="67e4e8ddcb6a6f26bf96ffb0a2dba1318135969ae8c3490e5bb20eae1e620eca"   # sha256 de kodi-sala.zip (303.572.756 bytes)
+  local ZIP_SHA="3d325e43005d78a8b6d55e4512532c4ab8a2a608addd0ca992f3f6f808951ec9"   # sha256 de kodi-sala.zip (125.005.117 bytes)
   # ===============================================================
   local PKG_URL_DEFAULT="https://github.com/$GITHUB_REPO/releases/latest/download/$ASSET"
   [ "$RELEASE_TAG" = latest ] || PKG_URL_DEFAULT="https://github.com/$GITHUB_REPO/releases/download/$RELEASE_TAG/$ASSET"
@@ -179,7 +179,7 @@ main() {
   [ -n "$SDK" ] || falla "El TV no responde a ADB."
   bien "$MAKER $MODEL — Android API $SDK — ABI: $ABIS"
   [ "$SDK" -ge 21 ] || falla "Android demasiado viejo (API $SDK). Kodi 21 necesita API 21+."
-  case ",$ABIS," in *,armeabi-v7a,*) ;; *) falla "Este TV no acepta apps de 32 bits ARM (armeabi-v7a)." "El build de la sala trae emuladores y addons de 32 bits; no funcionaría completo aquí." ;; esac
+  case ",$ABIS," in *,armeabi-v7a,*) ;; *) falla "Este TV no acepta apps de 32 bits ARM (armeabi-v7a)." "El build de la sala trae addons de 32 bits; no funcionaría completo aquí." ;; esac
   FREE=$(S df -k /sdcard | awk 'NR>1 {v=$4} END {print v+0}')
   logq "free_kb=$FREE need_kb=$KB"
   [ "${FREE:-0}" -eq 0 ] || [ "$FREE" -gt $((KB + 250000)) ] || falla "No hay espacio: libres $((FREE/1024)) MB, se necesitan ~$(((KB+250000)/1024)) MB."

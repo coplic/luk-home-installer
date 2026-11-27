@@ -381,14 +381,14 @@
   # ---------- Kodi de la sala (opcional: $KODI=1) ----------
   # Lo mismo que bundle/kodi/kodi-sala.sh (Mac): Kodi 21.3 oficial de kodi.tv (sha256), revisa ABI/API, respalda el
   # Kodi que haya, pm clear SOLO de Kodi, permisos, primera apertura, copia del build (tar en /data/local/tmp).
-  # El build (kodi-sala.zip, >100 MB) se baja del Release kodi-build-2026-11-10 de este repo y se comprueba su sha256.
+  # El build (kodi-sala.zip, ~119 MB) se baja del Release kodi-build-2026-11-27 de este repo y se comprueba su sha256.
   function KodiPaso([int]$n) {
     Paso $n 'Kodi con el build de la sala ($KODI=1)'
     $KPKG = 'org.xbmc.kodi'; $KVER = '21.3'; $KVCODE = 2103000
     $apkUrl = 'https://mirrors.kodi.tv/releases/android/arm/kodi-21.3-Omega-armeabi-v7a.apk'
     $apkSha = '12d75e895649f68f217e42c2d881a94fd3177d7b9a7937825852aed545520cc8'
-    $zipUrl = 'https://github.com/coplic/luk-home-installer/releases/download/kodi-build-2026-11-10/kodi-sala.zip'
-    $zipSha = '67e4e8ddcb6a6f26bf96ffb0a2dba1318135969ae8c3490e5bb20eae1e620eca'
+    $zipUrl = 'https://github.com/coplic/luk-home-installer/releases/download/kodi-build-2026-11-27/kodi-sala.zip'
+    $zipSha = '3d325e43005d78a8b6d55e4512532c4ab8a2a608addd0ca992f3f6f808951ec9'
     $kw = Join-Path $work 'kodi'
     New-Item -ItemType Directory -Force -Path (Join-Path $kw 'apk'), (Join-Path $kw 'respaldos') | Out-Null
     $al = @("$abis" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -398,7 +398,7 @@
     $pz = Join-Path $kw 'kodi-sala.zip'
     if ((Test-Path $pz) -and (Sha256File $pz) -eq $zipSha) { Bien "Paquete ya descargado antes ($pz)" }
     else {
-      Say '   Descargando el build de la sala (~290 MB, tarda unos minutos)...'
+      Say '   Descargando el build de la sala (~119 MB, tarda unos minutos)...'
       try { Download $zipUrl "$pz.part"; Move-Item -Force "$pz.part" $pz }
       catch { Remove-Item -Force -ErrorAction SilentlyContinue "$pz.part"; Aviso "No se pudo descargar el paquete del Kodi de la sala ($zipUrl). Kodi no se toco."; $st.kodiSum = 'no (descarga)'; return }
       if ((Sha256File $pz) -ne $zipSha) { Remove-Item -Force $pz; Aviso 'El paquete descargado no coincide con el sha256 publicado. Kodi no se toco; repite la linea.'; $st.kodiSum = 'no (sha256)'; return }

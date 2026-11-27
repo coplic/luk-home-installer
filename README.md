@@ -177,13 +177,13 @@ Solo uno de los dos: quita `--kodi` / `$KODI=1;` o `--retroarch` / `$RETROARCH=1
 - Si RetroArch está abierto en el TV (alguien jugando), no se toca. Si un núcleo no se pudo bajar, se puede bajar luego en
   RetroArch: Menú principal > Actualizador en línea > Descargar núcleos.
 
-**Kodi (`--kodi`, paso 10)** — el **Kodi del TV del cuarto** (onn 4K Pro, 192.168.0.249; build 2026-11-10), con todos sus repos, addons, skin, menú, fondo,
-favoritos y ajustes, igual que `bundle/kodi/kodi-sala.sh` (Mac) / la función `KodiPaso` (Windows):
+**Kodi (`--kodi`, paso 10)** — el **Kodi del Cube de la sala** (Fire TV Cube, 192.168.0.122; build 2026-11-27), idéntico al de la sala (repos, addons, skin, menú, fondo,
+favoritos y ajustes) **salvo los addons y repos de videojuegos**, igual que `bundle/kodi/kodi-sala.sh` (Mac) / la función `KodiPaso` (Windows):
 - Kodi **21.3 oficial** de `mirrors.kodi.tv` (armeabi-v7a, sha256 `12d75e89…20cc8`), instalado si falta o si es más
   viejo. Necesita un TV que acepte apps de 32 bits ARM. Si el TV tiene un Kodi incompatible (64 bits u otra versión),
   avisa y no lo toca; con `--reemplazar-kodi` (Windows `$KODIREEMPLAZAR=1;`) lo respalda, lo desinstala y pone el 21.3.
-- El build (`kodi-sala.zip`, ~290 MB) se baja del **Release `kodi-build-2026-11-10`** de este repo y se comprueba su
-  sha256 (`67e4e8dd…0eca`). El build anterior (sala, `kodi-build-2026-11-09`) sigue en su Release. Se guarda en la computadora para la próxima vez.
+- El build (`kodi-sala.zip`, 125.005.117 bytes, ~119 MB) se baja del **Release `kodi-build-2026-11-27`** de este repo y se comprueba su
+  sha256 (`3d325e43…1ec9`). Trae 72 addons y 7 repositorios (sin IAGL, repository.zachmorris, núcleos libretro ni mandos de emulación). Los builds anteriores (`kodi-build-2026-11-10` del cuarto y `kodi-build-2026-11-09` de la sala con juegos) siguen en sus Releases. Se guarda en la computadora para la próxima vez.
 - **Respalda** el Kodi que ya tenga el TV en la computadora (`kodi/respaldos/`), luego **borra solo los datos de Kodi**
   (`pm clear org.xbmc.kodi`), le da permisos de almacenamiento (Android 11+: también "acceso a todos los archivos"), lo
   abre una vez para que cree su carpeta y copia el build (tar por `/data/local/tmp`). Ninguna otra app se toca.
@@ -443,13 +443,14 @@ bundle/
   retroarch/                --retroarch: tv-retroarch.sh (corre en el TV), cores.txt, ext/retroarch.cfg,
                             ext/autoconfig/ (mandos), ra/config/*/*.opt, ra/system/mame2003-plus/hiscore.dat
                             (el APK y los núcleos se bajan de buildbot.libretro.com; sin ROMs ni BIOS)
-  kodi/kodi-sala.sh         --kodi en Mac (el instalador del Kodi de la sala); el build va en el Release kodi-build-2026-11-10
+  kodi/kodi-sala.sh         --kodi en Mac (el instalador individual del Kodi de la sala); el build va en el Release kodi-build-2026-11-27
 ```
 
 Los tres APK son compilaciones *debug* firmadas con la misma llave (necesario para `run-as`). Al actualizar un APK: reemplazarlo en `bundle/apks/`, regenerar `bundle/SHA256SUMS` (`cd bundle && shasum -a 256 apks/*.apk logo.png > SHA256SUMS`) y hacer push. GitHub puede tardar ~5 min en servir el archivo nuevo.
 
 ## Cambios
 
+- **2026-11-27a:** El build de Kodi de `--kodi` (Windows `$KODI=1;`) y del instalador individual (`bundle/kodi/kodi-sala.sh`) ahora es el del **Cube de la sala** (Fire TV Cube, 192.168.0.122), tomado el 2026-11-27 en solo lectura (Luk Home en primer plano; no se detuvo ni modificó Kodi): Release **`kodi-build-2026-11-27`**, `kodi-sala.zip` de 125.005.117 bytes, sha256 `3d325e43…1ec9`. Queda idéntico al de la sala (skin Arctic Zephyr Mod, menú con Películas / series, Deportes live, Repeticiones, TV, Anime / novelas, X, Ajustes, fondo, favoritos, fuentes y teclas), **sin los addons y repos de videojuegos** (IAGL, repository.zachmorris, script.module.archive_tool, game.libretro y 11 núcleos, 22 perfiles game.controller.*). El menú de la sala ya no tenía acceso Juegos (el ítem X apunta a Cumination y se dejó igual). 72 addons, 7 repositorios, sin credenciales (TorBox se vuelve a iniciar en POV, Umbrella y ResolveURL), sin ROMs ni partidas. Los builds anteriores (`kodi-build-2026-11-10` y `kodi-build-2026-11-09`) siguen publicados. Los APK de Luk Home (2026-11-10b), `SHA256SUMS`, temas, `--retroarch` y los pasos 1–9 no cambian.
 - **2026-11-18a:** Tema personalizado nuevo **`gta-vi`** (botón Temas: "GTA VI"), 21 fondos 1920×1080 (12 de Rafael intercaladas con 9 nuevas al estilo key-art oficial de Vice City / Leonida; logos oficiales VI / Grand Theft Auto VI). No está en `order.txt` ni en las líneas genéricas de copiar y pegar: un cliente genérico no lo recibe. Se pide por nombre (`gta-vi` o `gta-vi,todos` para que quede como tema inicial junto a todos los incluidos; `gta-vi,` para instalar solo ese). Los APK, `SHA256SUMS`, el paso 8 (Troypoint, Stremio, TizenTube) y las opciones no cambian.
 - **2026-11-11a:** Temas personalizados nuevos **`barcelona-cule`** (botón Temas: "Barcelona culé") e **`inter-miami-messi`**
   (botón Temas: "Inter Miami Messi"). Cada uno tiene 10 fondos 1920×1080. No están en `order.txt` ni en las líneas
