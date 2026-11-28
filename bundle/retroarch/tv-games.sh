@@ -187,25 +187,38 @@ else
   echo "DAI_SKIP no-instalado"
 fi
 
-# ---- Dock de Luk Home (solo si ya está instalado): agrega Daijishō, no quita nada ----
+# ---- Dock de Luk Home (solo si ya está instalado) ----
+# 2026-11-28a: Daijishō ("Retro games") es la única entrada de juegos. RetroArch y PPSSPP siguen instalados (Daijishō los usa
+# para jugar) pero se quitan del dock y se esconden de "Otras apps" (files/hidden.txt). No quita ninguna otra app.
 if pm path "$LUK" 2>/dev/null | grep -q package: && pm path "$DJ" 2>/dev/null | grep -q package:; then
   if run-as "$LUK" ls files/dock.txt >/dev/null 2>&1; then
-    cur=$(run-as "$LUK" cat files/dock.txt 2>/dev/null)
-    if ! printf '%s\n' "$cur" | grep -q "^$DJ$"; then
-      run-as "$LUK" sh -c "printf '%s\n' '$DJ' >> files/dock.txt" 2>/dev/null
-      echo "DOCK_ADD $DJ"
-    else
-      echo "DOCK_OK ya-estaba"
-    fi
+    run-as "$LUK" cat files/dock.txt > "$D/dock.cur" 2>/dev/null
+    : > "$D/dock.new"
+    while IFS= read -r l || [ -n "$l" ]; do
+      t=$(printf '%s' "$l" | tr -d ' \t\r')
+      case "$t" in com.retroarch.ra32|com.retroarch.aarch64|org.ppsspp.ppsspp) continue ;; esac
+      printf '%s\n' "$l" >> "$D/dock.new"
+    done < "$D/dock.cur"
+    if grep -qx "$DJ" "$D/dock.new"; then echo "DOCK_OK ya-estaba"; else echo "$DJ" >> "$D/dock.new"; echo "DOCK_ADD $DJ"; fi
+    run-as "$LUK" sh -c "cat > files/dock.txt" < "$D/dock.new" 2>/dev/null
     run-as "$LUK" mkdir -p files/tiles 2>/dev/null
     if [ -f "$D/tiles/com.magneticchen.daijishou.png" ]; then
-      cat "$D/tiles/com.magneticchen.daijishou.png" | run-as "$LUK" sh -c "cat > files/tiles/com.magneticchen.daijishou.png" 2>/dev/null
-      cat "$D/tiles/com.magneticchen.daijishou.txt" | run-as "$LUK" sh -c "cat > files/tiles/com.magneticchen.daijishou.txt" 2>/dev/null
+      run-as "$LUK" sh -c "cat > files/tiles/com.magneticchen.daijishou.png" < "$D/tiles/com.magneticchen.daijishou.png" 2>/dev/null
+      run-as "$LUK" sh -c "cat > files/tiles/com.magneticchen.daijishou.txt" < "$D/tiles/com.magneticchen.daijishou.txt" 2>/dev/null
       echo "TILE_OK"
     fi
   else
     echo "DOCK_SKIP sin-dock"
   fi
+  # Esconder RetroArch y PPSSPP (los que estén instalados) de "Otras apps", sin pisar lo que ya tenga hidden.txt.
+  run-as "$LUK" cat files/hidden.txt > "$D/hid.cur" 2>/dev/null || : > "$D/hid.cur"
+  [ -s "$D/hid.cur" ] && [ -n "$(tail -c1 "$D/hid.cur")" ] && echo >> "$D/hid.cur"
+  nh=0
+  for h in "$P" com.retroarch.ra32 com.retroarch.aarch64 "$PP"; do
+    pm path "$h" 2>/dev/null | grep -q package: || continue
+    grep -qx "$h" "$D/hid.cur" 2>/dev/null || { echo "$h" >> "$D/hid.cur"; nh=$((nh + 1)); }
+  done
+  run-as "$LUK" sh -c "cat > files/hidden.txt" < "$D/hid.cur" 2>/dev/null && echo "HIDDEN_OK +$nh"
 else
   echo "DOCK_SKIP no-luk-home"
 fi

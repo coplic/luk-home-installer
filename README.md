@@ -156,7 +156,7 @@ Solo uno de los dos extras: quita `--kodi` / `$KODI=1;` o `--juegos` / `$JUEGOS=
 
 **Videojuegos de la sala (`--juegos` o `--retroarch`, paso 9)** — deja el TV como el **Cube de la sala** (192.168.0.122), las apps nativas (no los addons de Kodi):
 - **RetroArch 1.22.2 oficial** de `buildbot.libretro.com` (`RetroArch_ra32.apk`, sha256 `9e964f53…803f`; en un TV solo de 64 bits, `RetroArch_aarch64.apk` sha256 `7bd5d208…d213`). Si ya está, se actualiza en su lugar (`adb install -r`); si el TV tiene uno más nuevo, no se baja de versión.
-- **PPSSPP 1.20.4** (sha256 `dd702a31…16c3f`) y **Daijishō 1.5.0** oficial (sha256 `c09989b5…7df51`), con la misma configuración de mandos y ajustes de la sala. Daijishō se agrega al dock de Luk Home con el ícono «Retro games». No se activa como inicio ni su accesibilidad.
+- **PPSSPP 1.20.4** (sha256 `dd702a31…16c3f`) y **Daijishō 1.5.0** oficial (sha256 `c09989b5…7df51`), con la misma configuración de mandos y ajustes de la sala. Daijishō se agrega al dock de Luk Home con el ícono «Retro games» y es la **única entrada de juegos**: RetroArch y PPSSPP se quedan instalados (Daijishō los usa para lanzar los juegos) pero se **esconden de Luk Home** (`files/hidden.txt`; no salen en el dock ni en «Otras apps») y no se agregan al dock. No se activa Daijishō como inicio ni su accesibilidad.
 - **7 núcleos oficiales** (armeabi-v7a o arm64-v8a) de `buildbot.libretro.com/nightly/android/latest/`: FinalBurn Neo, MAME 2003-Plus, FCEUmm, Nestopia, Mupen64Plus-Next GLES3, Flycast y Beetle PSX HW. Los instala el propio RetroArch (`CoreSideloadActivity`). Más las fichas oficiales (`info.zip`).
 - `retroarch.cfg` de la sala (menú Ozone, mandos, 8BitDo Pro 2 reservado para el jugador 1, `menu_swap_ok_cancel_buttons`, etc.). Se quedan los valores propios del TV (ruta del APK, carpeta de núcleos, versión de recursos, audio).
 - Opciones de núcleo de la sala (FCEUmm, Nestopia, MAME 2003-Plus, Mupen64Plus-Next, FinalBurn Neo, Flycast, Beetle PSX HW), perfiles de mandos (`autoconfig`, incl. 8BitDo) y `hiscore.dat` de MAME 2003-Plus (solo si falta).
@@ -182,6 +182,24 @@ favoritos y ajustes) **salvo los addons y repos de videojuegos**, igual que `bun
 - **Sin cuentas ni contraseñas**: después hay que volver a iniciar **TorBox en POV, Umbrella y ResolveURL**.
 - Si Kodi está abierto en el TV, no se toca.
 - Al terminar, se agrega Kodi al dock de Luk Home (después de Stremio, IPTV Smarters, TizenTube y las APPS extra; sin duplicarlo si ya estaba) y se recarga el inicio.
+
+**Dock al final (2026-11-28a)** — con `--juegos` y/o `--kodi`, lo último que hace el instalador (después de todos los pasos) es dejar el inicio así: Kodi y Daijishō al final del dock (sin duplicar, con su ícono), RetroArch y PPSSPP fuera del dock y escondidos, y **vuelve a leer `dock.txt` / `hidden.txt` del TV para comprobarlo** (hasta 3 intentos, reconectando adb). Imprime `Dock listo: …` con lo que quedó, o un aviso con lo que faltó. El dock que ya tenía el TV se respeta (solo se agrega al final).
+
+### Arreglar solo el inicio de un TV ya instalado (`--solo-dock` / `$SOLODOCK=1`)
+
+Para un TV donde ya corriste el instalador completo y Kodi / Daijishō no quedaron en el dock. **No pide PIN, no toca Kodi** (no hace `pm clear`: los logins de TorBox se quedan), ni temas, ni PIN, ni nada más. Hace: (1) agrega Kodi (si está instalado) y Daijishō al final del dock, sin duplicar; (2) si falta, instala Daijishō 1.5.0 oficial (sha256 `c09989b5…7df51`, API 26+); (3) copia las 7 plataformas de Daijishō a `/sdcard/Daijishou/platforms/`; (4) esconde RetroArch y PPSSPP (si están) de Luk Home; (5) comprueba leyendo el TV. Se puede repetir sin problema.
+
+**Mac:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/coplic/luk-home-installer/main/install.sh | bash -s -- 192.168.0.x --solo-dock
+```
+
+**Windows:**
+```powershell
+$IP='192.168.0.x'; $SOLODOCK=1; [Net.ServicePointManager]::SecurityProtocol='Tls12'; irm https://raw.githubusercontent.com/coplic/luk-home-installer/main/install.ps1 | iex
+```
+
+Con `--simular` / `$DRYRUN=1;` solo muestra lo que haría. Para volver a ver RetroArch o PPSSPP en «Otras apps», borra su línea de `files/hidden.txt` de Luk Home (o ese archivo).
 
 
 ### Estilo de las tarjetas del inicio (Oscuro o Colores)
@@ -445,6 +463,7 @@ Los tres APK son compilaciones *debug* firmadas con la misma llave (necesario pa
 
 ## Cambios
 
+- **2026-11-28a:** (1) **Dock con `--kodi` / `--juegos`:** ahora el último paso (después de Kodi y de los juegos) agrega Kodi y Daijishō al dock y **comprueba leyendo el TV otra vez** (hasta 3 intentos), en Windows y Mac; el instalador escribe el dock con la misma lista que ya tenía el TV y reporta `Dock listo: …` o lo que faltó. `tv-games.sh` ya no puede pegar Daijishō al final de una línea sin salto (copia el dock línea por línea). (2) **Daijishō es la única entrada de juegos:** RetroArch (`com.retroarch.ra32` / `aarch64`) y PPSSPP se quedan instalados porque Daijishō los usa para lanzar los juegos (sus jugadores son `-n com.retroarch.ra32/…RetroActivityFuture` y `org.ppsspp.ppsspp/.PpssppActivity`), pero se quitan del dock y se esconden de Luk Home con `files/hidden.txt` (que se **suma** a lo que ya tuviera el TV; `tv-apply.sh` ahora también copia `hidden.txt`). El Cube de la sala está igual: RetroArch y PPSSPP instalados, fuera del dock; solo Daijishō («Retro games») en el dock. (3) **Nuevo `--solo-dock` / `$SOLODOCK=1`** para arreglar un TV ya instalado sin tocar Kodi ni nada más (ver arriba). Los APK de Luk Home, el build de Kodi, los temas y los APK de juegos no cambian.
 - **2026-11-27c:** En Windows, `$ESTILO='colores'` (o `'oscuro'`) ya se aplica: PowerShell no distingue `$estilo` de `$ESTILO`, y el instalador vaciaba esa variable antes de leerla, así que no se escribía `files/dock-style.txt` y las tarjetas quedaban en Oscuro. `--kodi` / `$KODI=1` ahora agrega Kodi (`org.xbmc.kodi`) al dock de Luk Home después de Stremio, IPTV Smarters, TizenTube y las APPS extra, sin duplicarlo si ya estaba, y recarga Luk Home (`am start --ez reload true`). `--juegos` / `$JUEGOS=1` sigue poniendo Daijishō (ícono Retro games) y también recarga el inicio. Los APK de Luk Home, el build de Kodi y los temas no cambian.
 - **2026-11-27b:** `--juegos` (alias de `--retroarch`; Windows `$JUEGOS=1` o `$RETROARCH=1`) instala las **apps de videojuegos del Cube de la sala** (no los addons de Kodi): RetroArch 1.22.2, PPSSPP 1.20.4 y Daijishō 1.5.0, con la configuración actual de la sala (7 núcleos: FinalBurn Neo, MAME 2003-Plus, FCEUmm, Nestopia, Mupen64Plus-Next, Flycast, Beetle PSX HW; mandos y 8BitDo Pro 2 reservado). Daijishō se agrega al dock con el ícono Retro games (sin activarlo como inicio ni su accesibilidad). Sin ROMs ni BIOS; los juegos van en la USB «RETRO GAMES». El instalador independiente está en [coplic/luk-games-installer](https://github.com/coplic/luk-games-installer) (release `v2026-11-27a`). Los APK de Luk Home, el build de Kodi de `--kodi` (2026-11-27a / `kodi-build-2026-11-27`), temas y el paso 8 no cambian.
 - **2026-11-27a:** El build de Kodi de `--kodi` (Windows `$KODI=1;`) y del instalador individual (`bundle/kodi/kodi-sala.sh`) ahora es el del **Cube de la sala** (Fire TV Cube, 192.168.0.122), tomado el 2026-11-27 en solo lectura (Luk Home en primer plano; no se detuvo ni modificó Kodi): Release **`kodi-build-2026-11-27`**, `kodi-sala.zip` de 125.005.117 bytes, sha256 `3d325e43…1ec9`. Queda idéntico al de la sala (skin Arctic Zephyr Mod, menú con Películas / series, Deportes live, Repeticiones, TV, Anime / novelas, X, Ajustes, fondo, favoritos, fuentes y teclas), **sin los addons y repos de videojuegos** (IAGL, repository.zachmorris, script.module.archive_tool, game.libretro y 11 núcleos, 22 perfiles game.controller.*). El menú de la sala ya no tenía acceso Juegos (el ítem X apunta a Cumination y se dejó igual). 72 addons, 7 repositorios, sin credenciales (TorBox se vuelve a iniciar en POV, Umbrella y ResolveURL), sin ROMs ni partidas. Los builds anteriores (`kodi-build-2026-11-10` y `kodi-build-2026-11-09`) siguen publicados. Los APK de Luk Home (2026-11-10b), `SHA256SUMS`, temas, `--retroarch` y los pasos 1–9 no cambian.

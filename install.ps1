@@ -32,6 +32,10 @@
 #                de Stremio, IPTV Smarters, TizenTube y las APPS extra; sin duplicar). BORRA los datos del Kodi que tenga el TV
 #                (antes los respalda en la computadora). $KODIREEMPLAZAR=1: cambia un Kodi incompatible (64 bits u otra version).
 #                Sin $JUEGOS / $RETROARCH / $KODI no se toca RetroArch, PPSSPP, Daijisho ni Kodi.
+#   $SOLODOCK=1  SOLO arregla el inicio de un TV que ya tiene Luk Home (no pide PIN, no toca Kodi, temas, PIN ni nada mas):
+#                agrega Kodi y Daijisho (Retro games) al dock, instala Daijisho si falta, copia sus 7 plataformas a
+#                /sdcard/Daijishou/platforms/ y esconde RetroArch y PPSSPP de Luk Home (siguen instalados: Daijisho los usa).
+#                Con $JUEGOS=1 RetroArch y PPSSPP tambien quedan escondidos (solo se ve Daijisho).
 # PIN: 4 numeros, o 'sinpin' para no poner PIN.
 # Solo modo "launcher": no borra ni desinstala ninguna app del cliente. Lo unico que toca de apps es
 # Stremio / TizenTube (paso 8): si ya estan, las actualiza (adb install -r, conserva datos y sesiones) cuando
@@ -44,7 +48,7 @@
 # (Este archivo es solo ASCII a proposito: asi se lee igual en cualquier consola de Windows.)
 
 & {
-  param($IP, $PIN, $THEME, $DRYRUN, $NUEVODOCK, $BURL, $ADBOVR, $HOMEDIR, $NOUPDATE, $CIUDAD, $APPS, $BOTONES, $ESTILO, $SINAPPS, $JUEGOS, $RETROARCH, $KODI, $KODIREEMPLAZAR)
+  param($IP, $PIN, $THEME, $DRYRUN, $NUEVODOCK, $BURL, $ADBOVR, $HOMEDIR, $NOUPDATE, $CIUDAD, $APPS, $BOTONES, $ESTILO, $SINAPPS, $JUEGOS, $RETROARCH, $KODI, $KODIREEMPLAZAR, $SOLODOCK)
 
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
@@ -54,6 +58,9 @@
   $PKG = 'com.ivantrj.glasslauncher'
   $SERVICE = "$PKG/$PKG.HomeButtonService"
   $DOCK_APPS = @('com.stremio.one', 'com.nst.iptvsmarterstvbox', 'io.gh.reisxd.tizentube.cobalt')
+  # Apps que Daijisho usa por dentro para jugar (RetroArch y PPSSPP): se quedan instaladas pero escondidas de Luk Home (2026-11-28a)
+  $GAME_BACKENDS = @('com.retroarch.ra32', 'com.retroarch.aarch64', 'org.ppsspp.ppsspp')
+  $DJ_PKG = 'com.magneticchen.daijishou'
   $STOCK_HOMES = @('com.amazon.tv.launcher', 'com.google.android.apps.tv.launcherx', 'com.google.android.tvlauncher', 'com.android.tv.launcher', 'android')
   $LAUNCHER_SVC_PKGS = @('com.spocky.projengmenu', 'com.wolf.firelauncher', 'com.wolf.firelaunchermanager', 'com.lauritz.homebutton', 'com.appgenz.launchermanager')
   # Temas renombrados viejo -> nuevo (2026-11-01c: halloween-terror paso a llamarse terror) y alias aceptados en $THEME.
@@ -74,7 +81,9 @@
   $retro = (([bool]$RETROARCH -and "$RETROARCH" -ne '0') -or ([bool]$JUEGOS -and "$JUEGOS" -ne '0'))
   $kodiRepl = [bool]$KODIREEMPLAZAR -and "$KODIREEMPLAZAR" -ne '0'
   $kodiOpt = ([bool]$KODI -and "$KODI" -ne '0') -or $kodiRepl
+  $solo = [bool]$SOLODOCK -and "$SOLODOCK" -ne '0'   # $SOLODOCK=1: solo arregla el inicio (Kodi y Daijisho al dock, RetroArch/PPSSPP escondidos)
   $st.nstep = 8 + [int]$retro + [int]$kodiOpt   # 9.o / 10.o paso solo con $JUEGOS / $RETROARCH / $KODI
+  if ($solo) { $st.nstep = 4 }
   $btn = ''
   $b0 = "$BOTONES".Trim().ToLower()
   if (@('bloquear', 'on', 'si', '1', 'yes', 'true') -contains $b0) { $btn = 'on' }
@@ -271,6 +280,23 @@
     }
     return 'la instalacion fallo'
   }
+  # Daijisho 1.5.0 oficial (TapiocaFox; copia con el mismo sha256 en el Release de luk-games-installer): baja y verifica. Devuelve la ruta o ''.
+  $DJ_VER = '1.5.0'
+  $DJ_SHA = 'c09989b5d938f41cc1d53d2f38fa3b1261a40bc4d8dcf8367cce83353457df51'
+  function DaijishoApk {
+    $dir = Join-Path $work 'apps\retroarch'; New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $df = Join-Path $dir "Daijishou-$DJ_VER.apk"
+    function NeedShaD($file, $expect) { return -not ((Test-Path $file) -and ((Get-FileHash -Algorithm SHA256 $file).Hash.ToLower() -eq $expect)) }
+    if (NeedShaD $df $DJ_SHA) {
+      Say "   Descargando Daijisho $DJ_VER oficial..."
+      try { Invoke-WebRequest -Uri 'https://github.com/TapiocaFox/Daijishou/releases/download/v1.5.0/416.apk' -OutFile "$df.part" -UseBasicParsing; Move-Item "$df.part" $df -Force } catch { }
+      if (NeedShaD $df $DJ_SHA) {
+        try { Invoke-WebRequest -Uri "https://github.com/coplic/luk-games-installer/releases/download/v2026-11-27a/Daijishou-$DJ_VER.apk" -OutFile "$df.part" -UseBasicParsing; Move-Item "$df.part" $df -Force } catch { }
+      }
+    }
+    if (-not (NeedShaD $df $DJ_SHA)) { Bien "Daijisho $DJ_VER verificado (sha256 $($DJ_SHA.Substring(0,12))...)"; return $df }
+    return ''
+  }
   function RaElf([string]$f, [int]$bits) {
     if (-not (Test-Path $f)) { return $false }
     $b = New-Object byte[] 5
@@ -357,12 +383,10 @@
       if ($err) { Aviso "RetroArch: $err"; $st.raSum = "no ($err)"; Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $sroot; return }
       Bien "RetroArch $RA_VER instalado"
     }
-    $ppVer = '1.20.4'; $djVer = '1.5.0'
+    $ppVer = '1.20.4'
     $ppSha = 'dd702a31270ecd68db37afee311d6efe08b1d4da9601d2750ce1a73bbd316c3f'
-    $djSha = 'c09989b5d938f41cc1d53d2f38fa3b1261a40bc4d8dcf8367cce83353457df51'
     $gamesRel = 'https://github.com/coplic/luk-games-installer/releases/download/v2026-11-27a'
     $pf = Join-Path $dir "ppsspp-$ppVer.apk"
-    $df = Join-Path $dir "Daijishou-$djVer.apk"
     function NeedSha($file, $expect) { return -not ((Test-Path $file) -and ((Get-FileHash -Algorithm SHA256 $file).Hash.ToLower() -eq $expect)) }
     if (NeedSha $pf $ppSha) {
       Say "   Descargando PPSSPP $ppVer oficial..."
@@ -373,18 +397,11 @@
       $err = RaInstall $pf
       if ($err) { Aviso "PPSSPP: $err" } else { Bien "PPSSPP $ppVer instalado (datos conservados si ya estaba)" }
     } else { Aviso "No se pudo bajar PPSSPP $ppVer (sha256); se continua con RetroArch y Daijisho" }
-    if (NeedSha $df $djSha) {
-      Say "   Descargando Daijisho $djVer oficial..."
-      try { Invoke-WebRequest -Uri 'https://github.com/TapiocaFox/Daijishou/releases/download/v1.5.0/416.apk' -OutFile "$df.part" -UseBasicParsing; Move-Item "$df.part" $df -Force } catch { }
-      if (NeedSha $df $djSha) {
-        try { Invoke-WebRequest -Uri "$gamesRel/Daijishou-$djVer.apk" -OutFile "$df.part" -UseBasicParsing; Move-Item "$df.part" $df -Force } catch { }
-      }
-    }
-    if ((Test-Path $df) -and ((Get-FileHash -Algorithm SHA256 $df).Hash.ToLower() -eq $djSha)) {
-      Bien "Daijisho $djVer verificado (sha256 $($djSha.Substring(0,12))...)"
+    $df = DaijishoApk
+    if ($df) {
       $err = RaInstall $df
-      if ($err) { Aviso "Daijisho: $err" } else { Bien "Daijisho $djVer instalado (datos conservados si ya estaba)" }
-    } else { Aviso "No se pudo bajar Daijisho $djVer (sha256); se continua con lo demas" }
+      if ($err) { Aviso "Daijisho: $err" } else { Bien "Daijisho $DJ_VER instalado (datos conservados si ya estaba)" }
+    } else { Aviso "No se pudo bajar Daijisho $DJ_VER (sha256); se continua con lo demas" }
     $extd = "/storage/emulated/0/Android/data/$rpkg/files"; $rad = '/storage/emulated/0/RetroArch'
     if ((S "[ -f $extd/retroarch.cfg ] && echo y") -eq 'y') {
       $bkr = Join-Path $work "respaldos\retroarch-$ipName-$ts"; New-Item -ItemType Directory -Force -Path $bkr | Out-Null
@@ -542,12 +559,14 @@
     $k = 9
     if ($retro) {
       try { RetroArchPaso $k } catch { Aviso "RetroArch: error inesperado: $($_.Exception.Message)"; LogQ ($_ | Out-String); $st.raSum = 'no (error)' }
-      if ($st.raSum -and $st.raSum -notlike 'no (*') { DockAddPkg 'com.magneticchen.daijishou' 'Retro games' }
       $k++
     }
     if ($kodiOpt) {
       try { KodiPaso $k } catch { Aviso "Kodi: error inesperado: $($_.Exception.Message)"; LogQ ($_ | Out-String); $st.kodiSum = 'no (error)' }
-      if ($st.kodiSum -and $st.kodiSum -notlike 'no (*') { DockAddPkg 'org.xbmc.kodi' 'Kodi' }
+    }
+    # Al final de todo (2026-11-28a): Kodi y Daijisho al dock, RetroArch y PPSSPP escondidos, y se comprueba leyendo el TV otra vez.
+    if ($retro -or $kodiOpt) {
+      try { DockFinal } catch { LogQ ($_ | Out-String); Aviso "No pude comprobar el dock ($($_.Exception.Message)); se puede poner a mano en Editar inicio" }
     }
   }
 
@@ -1006,44 +1025,142 @@
     if ("$top" -match [regex]::Escape($PKG)) { Bien ("Luk Home de nuevo en pantalla" + $(if ($st.dockTouched) { ', con el dock al dia' } else { '' })) }
     else { Aviso 'Pulsa el boton Inicio (la casita) del control para volver a Luk Home.' }
   }
-  # Agrega una app ya instalada al final del dock (sin duplicar), copia su icono si el paquete lo trae, y recarga Luk Home.
-  function DockAddPkg([string]$p, [string]$label) {
-    if (-not $p) { return }
-    if ($dry) { Sim "agregar $label ($p) al dock de Luk Home si no esta (sin duplicar) y recargar (am start --ez reload true)"; return }
-    if ((S pm path $PKG) -notmatch 'package:') { Aviso "No pude agregar $label al inicio (Luk Home no aparece instalado)"; return }
-    if ((S pm path $p) -notmatch 'package:') { Aviso "No pude agregar $label al inicio (no esta instalada)"; return }
-    $cur = S run-as $PKG cat files/dock.txt
-    if ($cur -match 'No such file|run-as:' -or -not "$cur".Trim()) { Aviso "No pude agregar $label al inicio (no hay dock.txt)"; return }
-    $cur = $cur -replace "`r", ''
-    $curPk = @($cur -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
-    $needDock = $curPk -notcontains $p
-    $tp = Join-Path $bundle "tiles\$p.png"
-    $needTile = Test-Path $tp
+  # Deja el inicio como debe quedar (2026-11-28a). $add: se agregan al final del dock si faltan (con su icono);
+  # $remove: se quitan del dock; $hide: van a files/hidden.txt (salen de "Otras apps"; siguen instaladas).
+  # Despues lee el TV otra vez para comprobar. Devuelve @{ ok = $true/$false; dock = lista; mal = lista }.
+  function DockFixOnce([string[]]$add, [string[]]$remove, [string[]]$hide) {
+    $res = @{ ok = $false; dock = @(); mal = @() }
+    if ((S pm path $PKG) -notmatch 'package:') { $res.mal = @('Luk Home no aparece instalado'); return $res }
+    $hasDock = ((S run-as $PKG ls files/dock.txt) -match '^files/dock\.txt$')
+    if ($hasDock) {
+      $cur = (S run-as $PKG cat files/dock.txt) -replace "`r", ''
+      $lines = @($cur -split "`n" | ForEach-Object { $_.TrimEnd() })
+    } else {
+      $lines = @('# Apps del inicio, en orden')
+      foreach ($q in $DOCK_APPS) { if ((S pm path $q) -match 'package:') { $lines += $q } }
+    }
+    $outL = @()
+    foreach ($l in $lines) { if ($remove -contains $l.Trim()) { continue }; $outL += $l }
+    $have = @($outL | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
+    foreach ($q in $add) { if ($have -notcontains $q) { $outL += $q; $have += $q } }
+    $txt = ($outL -join "`n").TrimEnd("`n") + "`n"
+    $htxt = ''
+    if ($hide.Count) {
+      $hid = @()
+      if ((S run-as $PKG ls files/hidden.txt) -match '^files/hidden\.txt$') {
+        $hid = @(((S run-as $PKG cat files/hidden.txt) -replace "`r", '') -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+      }
+      foreach ($q in $hide) { if ($hid -notcontains $q) { $hid += $q } }
+      $htxt = ($hid -join "`n") + "`n"
+    }
     $root = Join-Path ([IO.Path]::GetTempPath()) ("lukdock-" + [guid]::NewGuid().ToString('N'))
     $d = Join-Path $root 'lukhome'; New-Item -ItemType Directory -Force -Path (Join-Path $d 'tiles') | Out-Null
-    $txt = $cur.TrimEnd("`n") + "`n"
-    if ($needDock) { $txt += "$p`n" }
-    WriteLF (Join-Path $d 'dock.txt') $txt
-    if ($needTile) {
-      Copy-Item $tp -Destination (Join-Path $d 'tiles')
-      $tt = Join-Path $bundle "tiles\$p.txt"; if (Test-Path $tt) { Copy-Item $tt -Destination (Join-Path $d 'tiles') }
-    }
-    Copy-Item -Path (Join-Path $bundle 'tv-apply.sh') -Destination $d
-    $dockNow = @($curPk); if ($needDock) { $dockNow += $p }
-    LogQ "dock_add: $p label=$label needDock=$needDock needTile=$needTile dock=$($dockNow -join ' ')"
     try {
-      A shell rm -rf /data/local/tmp/lukhome | Out-Null
-      $out = A push $d /data/local/tmp/; LogQ "push dock-add: $out"
-      $out = A shell sh /data/local/tmp/lukhome/tv-apply.sh; LogQ "apply dock-add: $out"
-      A shell rm -rf /data/local/tmp/lukhome | Out-Null
-      if ($out -match 'LUK_APPLY_OK') {
-        $st.dockTouched = $true
-        if ($needDock) { Bien "Dock: se agrego $label al inicio" } else { Bien "Dock: $label ya estaba en el inicio" }
-      } else {
-        Aviso ("No pude agregar $label al inicio (" + ((($out -split "`n") | Where-Object { $_ -match 'LUK_APPLY_FAIL' } | Select-Object -First 1)) + '); se puede poner a mano en Editar inicio')
+      WriteLF (Join-Path $d 'dock.txt') $txt
+      if ($htxt) { WriteLF (Join-Path $d 'hidden.txt') $htxt }
+      foreach ($q in $add) {
+        $tp = Join-Path $bundle "tiles\$q.png"
+        if (Test-Path $tp) {
+          Copy-Item $tp -Destination (Join-Path $d 'tiles')
+          $tt = Join-Path $bundle "tiles\$q.txt"; if (Test-Path $tt) { Copy-Item $tt -Destination (Join-Path $d 'tiles') }
+        }
       }
+      Copy-Item -Path (Join-Path $bundle 'tv-apply.sh') -Destination $d
+      LogQ "dock_fix: add=$($add -join ' ') remove=$($remove -join ' ') hide=$($hide -join ' ') dock=$(($outL | Where-Object { $_ -and -not $_.StartsWith('#') }) -join ' ')"
+      A shell rm -rf /data/local/tmp/lukhome | Out-Null
+      $o1 = A push $d /data/local/tmp/; LogQ "push dock-fix: $o1"
+      $o2 = A shell sh /data/local/tmp/lukhome/tv-apply.sh; LogQ "apply dock-fix: $o2"
+      A shell rm -rf /data/local/tmp/lukhome | Out-Null
+      if ($o2 -notmatch 'LUK_APPLY_OK') { $res.mal = @('no se pudo escribir en Luk Home: ' + ((($o2 -split "`n") | Where-Object { $_ -match 'LUK_APPLY_FAIL' } | Select-Object -First 1))); return $res }
     } finally { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $root }
     LogQ (A shell am start -n "$PKG/.HomeActivity" --ez reload true)
+    # comprobar leyendo de nuevo
+    $ck = @(((S run-as $PKG cat files/dock.txt) -replace "`r", '') -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
+    $res.dock = $ck
+    foreach ($q in $add) { if ($ck -notcontains $q) { $res.mal += "falta en el dock: $q" } }
+    foreach ($q in $remove) { if ($ck -contains $q) { $res.mal += "sigue en el dock: $q" } }
+    if ($hide.Count) {
+      $hk = @(((S run-as $PKG cat files/hidden.txt) -replace "`r", '') -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+      foreach ($q in $hide) { if ($hk -notcontains $q) { $res.mal += "falta en hidden.txt: $q" } }
+    }
+    $res.ok = ($res.mal.Count -eq 0)
+    LogQ "dock_fix result: ok=$($res.ok) dock=$($ck -join ' ') mal=$($res.mal -join '; ')"
+    return $res
+  }
+  function DockFix([string[]]$add, [string[]]$remove, [string[]]$hide) {
+    $res = @{ ok = $false; dock = @(); mal = @() }
+    for ($try = 1; $try -le 3; $try++) {
+      try { $res = DockFixOnce $add $remove $hide } catch { LogQ ($_ | Out-String); $res = @{ ok = $false; dock = @(); mal = @("error: $($_.Exception.Message)") } }
+      if ($res.ok) { break }
+      if ($try -lt 3) { LogQ "dock_fix intento ${try}: $($res.mal -join '; ')"; Start-Sleep -Seconds 4; Adb connect $st.serial | Out-Null }
+    }
+    if ($res.ok) { $st.dockTouched = $true }
+    return $res
+  }
+  function DockReport($res, [string[]]$add, [string[]]$hide) {
+    if ($res.ok) {
+      $nm = @($res.dock | ForEach-Object { if ($_ -eq 'org.xbmc.kodi') { 'Kodi' } else { TileName $_ } })
+      Bien ("Dock listo: " + ($nm -join ', '))
+      if ($hide.Count) { Bien 'RetroArch y PPSSPP escondidos de Luk Home (siguen instalados: Daijisho los usa para jugar)' }
+    } else {
+      Aviso ("No pude dejar el inicio como debia: " + ($res.mal -join '; ') + '. Se puede poner a mano en Editar inicio (mantener OK sobre un icono).')
+    }
+  }
+  # Al final de la instalacion con $KODI / $JUEGOS: Kodi y Daijisho en el dock, RetroArch y PPSSPP escondidos.
+  function DockFinal {
+    if ($dry) {
+      if ($kodiOpt) { Sim 'dock: agregar Kodi al final si no esta y comprobar leyendo el TV otra vez' }
+      if ($retro) { Sim 'dock: agregar Daijisho (Retro games) al final si no esta; esconder RetroArch y PPSSPP (files/hidden.txt); comprobar' }
+      return
+    }
+    $add = @(); $hide = @()
+    if ($kodiOpt -and (S pm path 'org.xbmc.kodi') -match 'package:') { $add += 'org.xbmc.kodi' }
+    if ($retro) {
+      if ((S pm path $DJ_PKG) -match 'package:') { $add += $DJ_PKG }
+      foreach ($q in $GAME_BACKENDS) { if ((S pm path $q) -match 'package:') { $hide += $q } }
+    }
+    if (-not $add.Count -and -not $hide.Count) { return }
+    $res = DockFix $add $hide $hide
+    DockReport $res $add $hide
+  }
+  # $SOLODOCK=1: arregla un TV ya instalado SIN tocar Kodi, temas, PIN ni nada mas (no hace pm clear).
+  function SoloDock {
+    Paso 4 'Arreglando el inicio: Kodi y Daijisho al dock; RetroArch y PPSSPP escondidos (no se borra nada)'
+    if ((S pm path $PKG) -notmatch 'package:') { Falla 'Luk Home no esta instalado en este TV.' 'Primero corre la linea completa del instalador de Luk Home.' }
+    $add = @(); $hide = @()
+    if ((S pm path 'org.xbmc.kodi') -match 'package:') { $add += 'org.xbmc.kodi'; Bien 'Kodi esta instalado (no se toca, solo se agrega al dock)' }
+    else { Aviso 'Kodi no esta instalado en este TV: no se agrega.' }
+    if ((S pm path $DJ_PKG) -notmatch 'package:') {
+      if ($sdk -lt 26) { Aviso "Este TV es Android API $sdk y Daijisho pide API 26 o mas: no se puede instalar." }
+      elseif ($dry) { Sim "adb install -r -g Daijisho $DJ_VER (no esta en el TV)" }
+      else {
+        $df = DaijishoApk
+        if ($df) { $err = RaInstall $df; if ($err) { Aviso "Daijisho: $err" } else { Bien "Daijisho $DJ_VER instalado" } }
+        else { Aviso "No se pudo bajar Daijisho $DJ_VER (revisa el internet de la computadora)." }
+      }
+    } else { Bien 'Daijisho ya esta instalado' }
+    $djOk = ((S pm path $DJ_PKG) -match 'package:')
+    if ($djOk) {
+      $add += $DJ_PKG
+      if (-not $dry) {
+        foreach ($pm in @('android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE')) { A shell pm grant $DJ_PKG $pm | Out-Null }
+        if ($sdk -ge 30) { A shell cmd appops set $DJ_PKG MANAGE_EXTERNAL_STORAGE allow | Out-Null }
+        A shell mkdir -p /sdcard/Daijishou/platforms | Out-Null
+        $np = 0
+        foreach ($f in @(Get-ChildItem -File -Path (Join-Path $bundle 'daijishou\platforms') -Filter *.json)) { LogQ (A push $f.FullName /sdcard/Daijishou/platforms/); $np++ }
+        $ru = Join-Path $bundle 'daijishou\RUTAS.txt'; if (Test-Path $ru) { LogQ (A push $ru /sdcard/Daijishou/RUTAS.txt) }
+        Bien "Plataformas de la sala copiadas al TV ($np en /sdcard/Daijishou/platforms/)"
+      } else { Sim 'copiar las 7 plataformas de Daijisho a /sdcard/Daijishou/platforms/' }
+    }
+    foreach ($q in $GAME_BACKENDS) { if ((S pm path $q) -match 'package:') { $hide += $q } }
+    if ($dry) { Sim ("dock: agregar " + ($add -join ', ') + "; esconder " + ($hide -join ', ')); return }
+    $res = DockFix $add $hide $hide
+    DockReport $res $add $hide
+    if ($djOk) {
+      Say ''
+      Say '   Daijisho (una sola vez, con el control remoto): abre Retro games > Ajustes > Biblioteca > Importar plataforma,'
+      Say '   elige los 7 archivos de /sdcard/Daijishou/platforms/ y, en cada plataforma, Agregar mas > Seleccionar carpeta (la de la USB RETRO GAMES). No lo actives como inicio.'
+    }
   }
   # IPTV Smarters (2026-11-03b): siempre la gratis de Troypoint (ver SmartersTarget). Si falta, se instala.
   # Si el TV tiene una de Troypoint (misma firma) mas vieja, se actualiza con "adb install -r" (conserva login y
@@ -1165,7 +1282,8 @@
     # ---------- validar ----------
     if (-not $IP) { Falla 'Falta la IP del TV.' "La linea debe empezar asi: `$IP='192.168.1.50'; `$PIN='1234'; ..." }
     if ($IP -notmatch '^\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?$') { Falla "La IP '$IP' no es valida." 'Debe verse como 192.168.1.50 (Ajustes > Mi Fire TV > Acerca de > Red).' }
-    if (@('sinpin', 'none', '-') -contains $PIN) { $PIN = '' }
+    if ($solo) { $PIN = '' }
+    elseif (@('sinpin', 'none', '-') -contains $PIN) { $PIN = '' }
     elseif (-not $PIN) { Falla 'Falta el PIN (4 numeros).' "Agrega `$PIN='1234'; al principio de la linea." }
     elseif ($PIN -notmatch '^\d{4}$') { Falla 'El PIN debe tener exactamente 4 numeros.' }
     $pinHash = ''
@@ -1335,6 +1453,14 @@
     # ABI principal (la que usa el sistema): Fire TV de 64 bits con Android de 32 bits dicen armeabi-v7a
     $cpuAbi = S getprop ro.product.cpu.abi; if (-not $cpuAbi) { $cpuAbi = ("$abis" -split ',')[0] }
     LogQ "abi=$cpuAbi abilist=$abis"
+    if ($solo) {
+      SoloDock
+      $st.success = $true
+      Say ''
+      if ($dry) { Say '  SIMULACION TERMINADA - no se cambio nada en el TV.' 'Green' } else { Say '  LISTO. Ya puedes cerrar esta ventana.' 'Green' }
+      Say "  Registro: $($st.log)"
+      return
+    }
     if ($lukPresent) {
       $lp = ((S pm path $PKG) -split "`n")[0] -replace '^package:', ''
       $lukSha = ((S sha256sum $lp) -split '\s+')[0]   # Fire OS 6 no tiene sha256sum: vacio = se reinstala (conserva los datos)
@@ -1595,7 +1721,7 @@
     Say '  - Boton del tiempo (arriba a la derecha): temperatura, pronostico y "Cambiar ciudad".'
     Say '  - Ajustes queda protegido con PIN.'
     Say "  - Apps: $($st.updSum)"
-    if ($st.raSum) { Say "  - Videojuegos de la sala: $($st.raSum) (juegos en la USB RETRO GAMES; sin ROMs ni BIOS en el instalador). Daijisho: importar plataformas de /sdcard/Daijishou/platforms/ y no activarlo como inicio." }
+    if ($st.raSum) { Say "  - Videojuegos de la sala: $($st.raSum) (juegos en la USB RETRO GAMES; sin ROMs ni BIOS en el instalador). RetroArch y PPSSPP quedan escondidos (los usa Daijisho para jugar). En Daijisho: Ajustes > Biblioteca > Importar plataforma (archivos en /sdcard/Daijishou/platforms/) y no lo actives como inicio." }
     if ($st.kodiSum) { Say "  - Kodi: $($st.kodiSum)" }
     Say '  - Ya puedes cerrar esta ventana.'
     Say ''
@@ -1618,4 +1744,4 @@
   finally {
     if (-not $st.success) { try { RestoreAcc } catch { } }
   }
-} $IP $PIN $THEME $DRYRUN $NUEVODOCK $LUK_BUNDLE_URL $LUK_ADB $LUK_HOME_DIR $NOUPDATE $CIUDAD $APPS $BOTONES $ESTILO $SINAPPS $JUEGOS $RETROARCH $KODI $KODIREEMPLAZAR
+} $IP $PIN $THEME $DRYRUN $NUEVODOCK $LUK_BUNDLE_URL $LUK_ADB $LUK_HOME_DIR $NOUPDATE $CIUDAD $APPS $BOTONES $ESTILO $SINAPPS $JUEGOS $RETROARCH $KODI $KODIREEMPLAZAR $SOLODOCK
