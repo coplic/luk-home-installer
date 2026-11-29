@@ -202,6 +202,26 @@ $IP='192.168.0.x'; $SOLODOCK=1; [Net.ServicePointManager]::SecurityProtocol='Tls
 Con `--simular` / `$DRYRUN=1;` solo muestra lo que haría. Para volver a ver RetroArch o PPSSPP en «Otras apps», borra su línea de `files/hidden.txt` de Luk Home (o ese archivo).
 
 
+### Solo el Kodi de la sala (Windows y Mac)
+
+Instala/actualiza Kodi 21.3 (32 bits), copia el build de la sala y agrega Kodi al dock de Luk Home. Sin PIN, sin temas, sin tocar otras apps.
+Solo hace falta la IP. Cuentas a iniciar de nuevo en Kodi: TorBox en POV, Umbrella y ResolveURL.
+
+**Windows:**
+```powershell
+$IP='192.168.0.x'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; irm https://raw.githubusercontent.com/coplic/luk-home-installer/main/bundle/kodi/kodi-sala.ps1 | iex
+```
+
+(Equivale a `$IP='192.168.0.x'; $SOLOKODI=1; ... irm .../install.ps1 | iex`. Opciones: `$KODIREEMPLAZAR=1;` si el TV tiene un Kodi incompatible, `$DRYRUN=1;` para simular.)
+
+**Mac:**
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/coplic/luk-home-installer/main/bundle/kodi/kodi-sala.sh) 192.168.0.x
+```
+
+Si el build no queda aplicado, el instalador lo dice en un cuadro rojo con el motivo (antes solo salia un aviso amarillo). El registro queda en
+`%LOCALAPPDATA%\LukHome\logs` (Windows) o `~/.kodi-sala/logs` (Mac, instalador individual) o `~/.luk-home/kodi/logs` (Mac, dentro de la linea completa).
+
 ### Estilo de las tarjetas del inicio (Oscuro o Colores)
 
 - **Oscuro** (el normal): tarjetas grafito con el logo oficial en blanco; la que tiene el foco se pone con el logo verde y un borde verde que "respira".
@@ -516,6 +536,7 @@ Los tres APK son compilaciones *debug* firmadas con la misma llave (necesario pa
   `--sin-apps` (o `LUK_SINAPPS=1`; Windows `$SINAPPS=1;`) para no instalar las que faltan; `--sin-actualizar` /
   `$NOUPDATE=1` ahora solo frena las actualizaciones (las que faltan se instalan igual). IPTV Smarters 5.0 agregado a los
   sha256 conocidos. Ninguna otra app del cliente se toca. Los APK de Luk Home y los temas no cambian.
+- **2026-11-28b:** (1) **Instalador de solo Kodi para Windows:** `$SOLOKODI=1;` (o la linea corta con `bundle/kodi/kodi-sala.ps1`) instala/actualiza Kodi 21.3, copia el build de la sala y agrega Kodi al dock; solo pide la IP. (2) **Kodi ya no falla en silencio:** si el build no queda aplicado sale un cuadro rojo con el motivo y la linea para repetir solo Kodi, y el resumen final lo marca en rojo (antes: aviso amarillo y «Kodi: no (...)» en gris, con un Kodi de fabrica ya instalado). (3) **Windows `KodiPaso` mas robusto:** el archivo tar se prepara y se comprueba (codigo de salida, tamano y numero de entradas) ANTES de tocar el TV, `tar.exe` corre sin que PowerShell 5.1 trate su stderr como error fatal, si no hay `tar.exe`/falla se copia la carpeta archivo por archivo, se comprueba el tamano del tar copiado y al final se cuentan addons, archivos y la skin del build (si falta algo, se dice). (4) **Dock:** con `--kodi` / `$KODI=1` Kodi solo se agrega al dock si el build quedo aplicado (como en 2026-11-27c). Mac: el mismo cuadro rojo y el mismo criterio del dock.
 
 - **2026-11-02e:** Tema personalizado nuevo **`real-madrid-2`** (botón Temas: "Real Madrid 2"), 10 fondos 1920×1080:
   las 8 fotos del club de `real-madrid` sin cambios y 2 fotos nuevas de otro amigo (`01-amigo2-bernabeu-familia.jpg`,

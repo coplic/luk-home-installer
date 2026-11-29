@@ -789,7 +789,8 @@ $(printf '%s\n' $EXTRA_PKGS)"
       [ "$RETRO" = 1 ] && sim "dock: agregar Daijishō (Retro games) al final si no está; esconder RetroArch y PPSSPP (files/hidden.txt); comprobar"
       return 0
     fi
-    if [ "$KODI_OPT" = 1 ]; then case "$(S pm path org.xbmc.kodi)" in *package:*) add="org.xbmc.kodi" ;; esac; fi
+    # Kodi al dock solo si el build quedo aplicado (2026-11-28b): un Kodi de fabrica sin tu build no se presenta como listo.
+    if [ "$KODI_OPT" = 1 ]; then case "$KODI_SUM" in "Kodi con el build"*) case "$(S pm path org.xbmc.kodi)" in *package:*) add="org.xbmc.kodi" ;; esac ;; esac; fi
     if [ "$RETRO" = 1 ]; then
       case "$(S pm path "$DJ_PKG")" in *package:*) add="$add $DJ_PKG" ;; esac
       for p in $GAME_BACKENDS; do case "$(S pm path "$p")" in *package:*) hide="$hide $p" ;; esac; done
@@ -1146,7 +1147,10 @@ $(printf '%s\n' $EXTRA_PKGS)"
     if KODI_ADB="$ADB" KODI_SALA_DIR="$WORK/kodi" KODI_PASO_PREFIX="Kodi " bash "$BUNDLE/kodi/kodi-sala.sh" "$IP" $ka; then
       if [ "$DRY" = 1 ]; then KODI_SUM="simulado"; else KODI_SUM="Kodi con el build de la sala listo (TorBox: iniciar sesión otra vez en POV, Umbrella y ResolveURL)"; fi
     else
-      aviso "Kodi no se pudo terminar (ver arriba). Luk Home y lo demás ya quedaron."; KODI_SUM="no (ver mensaje de Kodi)"
+      KODI_SUM="no (ver mensaje de Kodi)"
+      say ""; say "${R}${B}  ✘ KODI NO QUEDÓ CON EL BUILD DE LA SALA (ver el mensaje de arriba). Luk Home y lo demás ya quedaron.${N}"
+      say "${R}    Para repetir SOLO Kodi:  bash <(curl -fsSL https://raw.githubusercontent.com/coplic/luk-home-installer/main/bundle/kodi/kodi-sala.sh) ${IP}${N}"
+      say "${R}    Si vuelve a fallar, manda el registro de $WORK/kodi/logs (y el de $WORK/logs)${N}"
     fi
     return 0
   }
@@ -1660,7 +1664,7 @@ EOS
   say "  • Ajustes queda protegido con PIN."
   say "  • Apps: $UPD_SUM"
   [ -n "$RA_SUM" ] && say "  • Videojuegos de la sala: $RA_SUM (juegos en la USB RETRO GAMES; sin ROMs ni BIOS en el instalador). RetroArch y PPSSPP quedan escondidos (los usa Daijishō para jugar). En Daijishō: Ajustes > Biblioteca > Importar plataforma (archivos en /sdcard/Daijishou/platforms/) y no lo actives como inicio."
-  [ -n "$KODI_SUM" ] && say "  • Kodi: $KODI_SUM"
+  if [ -n "$KODI_SUM" ]; then case "$KODI_SUM" in "Kodi con el build"*|simulado) say "  • Kodi: $KODI_SUM" ;; *) say "${R}  • Kodi: NO QUEDÓ CON EL BUILD ($KODI_SUM)${N}" ;; esac; fi
   say "  • Ya puedes cerrar esta ventana."
   say ""
   say "  (Respaldo: $BK)"

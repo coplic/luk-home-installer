@@ -32,6 +32,8 @@
 #                de Stremio, IPTV Smarters, TizenTube y las APPS extra; sin duplicar). BORRA los datos del Kodi que tenga el TV
 #                (antes los respalda en la computadora). $KODIREEMPLAZAR=1: cambia un Kodi incompatible (64 bits u otra version).
 #                Sin $JUEGOS / $RETROARCH / $KODI no se toca RetroArch, PPSSPP, Daijisho ni Kodi.
+#   $SOLOKODI=1  SOLO el Kodi de la sala (solo hace falta $IP): instala/actualiza Kodi 21.3, copia el build y lo agrega al dock;
+#                no pide PIN y no toca temas ni nada mas. Si el build no queda aplicado, lo dice en rojo.
 #   $SOLODOCK=1  SOLO arregla el inicio de un TV que ya tiene Luk Home (no pide PIN, no toca Kodi, temas, PIN ni nada mas):
 #                agrega Kodi y Daijisho (Retro games) al dock, instala Daijisho si falta, copia sus 7 plataformas a
 #                /sdcard/Daijishou/platforms/ y esconde RetroArch y PPSSPP de Luk Home (siguen instalados: Daijisho los usa).
@@ -48,7 +50,7 @@
 # (Este archivo es solo ASCII a proposito: asi se lee igual en cualquier consola de Windows.)
 
 & {
-  param($IP, $PIN, $THEME, $DRYRUN, $NUEVODOCK, $BURL, $ADBOVR, $HOMEDIR, $NOUPDATE, $CIUDAD, $APPS, $BOTONES, $ESTILO, $SINAPPS, $JUEGOS, $RETROARCH, $KODI, $KODIREEMPLAZAR, $SOLODOCK)
+  param($IP, $PIN, $THEME, $DRYRUN, $NUEVODOCK, $BURL, $ADBOVR, $HOMEDIR, $NOUPDATE, $CIUDAD, $APPS, $BOTONES, $ESTILO, $SINAPPS, $JUEGOS, $RETROARCH, $KODI, $KODIREEMPLAZAR, $SOLODOCK, $SOLOKODI)
 
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
@@ -83,7 +85,9 @@
   $kodiOpt = ([bool]$KODI -and "$KODI" -ne '0') -or $kodiRepl
   $solo = [bool]$SOLODOCK -and "$SOLODOCK" -ne '0'   # $SOLODOCK=1: solo arregla el inicio (Kodi y Daijisho al dock, RetroArch/PPSSPP escondidos)
   $st.nstep = 8 + [int]$retro + [int]$kodiOpt   # 9.o / 10.o paso solo con $JUEGOS / $RETROARCH / $KODI
-  if ($solo) { $st.nstep = 4 }
+  $soloK = [bool]$SOLOKODI -and "$SOLOKODI" -ne '0'   # $SOLOKODI=1: SOLO el Kodi de la sala (y agregarlo al dock), nada mas
+  if ($soloK) { $kodiOpt = $true; $retro = $false }
+  if ($solo -or $soloK) { $st.nstep = 4 }
   $btn = ''
   $b0 = "$BOTONES".Trim().ToLower()
   if (@('bloquear', 'on', 'si', '1', 'yes', 'true') -contains $b0) { $btn = 'on' }
@@ -238,6 +242,12 @@
     $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try { $o = & $st.adb @args 2>&1 | ForEach-Object { "$_" } } finally { $ErrorActionPreference = $eap }
     (($o | Where-Object { $_ -ne $null }) -join "`n") -replace "`r", ''
+  }
+  # Comando nativo (tar.exe...) sin que PowerShell lo trate como error por escribir en stderr ($ErrorActionPreference='Stop' lo tumbaria)
+  function RunNative([string]$exe, [string[]]$a) {
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { $o = & $exe @a 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE } finally { $ErrorActionPreference = $eap }
+    @{ code = $code; out = (($o | Where-Object { $_ -ne $null }) -join "`n") }
   }
   function A { Adb -s $st.serial @args }
   function S { (A shell @args).Trim() }
@@ -437,7 +447,7 @@
   # Kodi que haya, pm clear SOLO de Kodi, permisos, primera apertura, copia del build (tar en /data/local/tmp).
   # El build (kodi-sala.zip, ~119 MB) se baja del Release kodi-build-2026-11-27 de este repo y se comprueba su sha256.
   function KodiPaso([int]$n) {
-    Paso $n 'Kodi con el build de la sala ($KODI=1)'
+    Paso $n $(if ($soloK) { 'Kodi con el build de la sala ($SOLOKODI=1)' } else { 'Kodi con el build de la sala ($KODI=1)' })
     $KPKG = 'org.xbmc.kodi'; $KVER = '21.3'; $KVCODE = 2103000
     $apkUrl = 'https://mirrors.kodi.tv/releases/android/arm/kodi-21.3-Omega-armeabi-v7a.apk'
     $apkSha = '12d75e895649f68f217e42c2d881a94fd3177d7b9a7937825852aed545520cc8'
@@ -449,6 +459,7 @@
     if ($al -notcontains 'armeabi-v7a') { Aviso "Este TV no acepta apps ARM de 32 bits ($abis): el build de la sala no funcionaria completo. Kodi no se toca."; $st.kodiSum = 'no (procesador)'; return }
     if ($sdk -lt 21) { Aviso "Android demasiado viejo para Kodi 21 (API $sdk)."; $st.kodiSum = 'no (API)'; return }
     if ((S dumpsys window) -match "mCurrentFocus[^`n]*org\.xbmc\.kodi") { Aviso 'Kodi esta abierto en el TV ahora mismo: no se toca. Cierralo y repite la linea.'; $st.kodiSum = 'no (estaba abierto)'; return }
+    $tarExe = Get-Command tar.exe -ErrorAction SilentlyContinue
     $pz = Join-Path $kw 'kodi-sala.zip'
     if ((Test-Path $pz) -and (Sha256File $pz) -eq $zipSha) { Bien "Paquete ya descargado antes ($pz)" }
     else {
@@ -460,14 +471,15 @@
     Bien "Paquete verificado (sha256 $($zipSha.Substring(0,12))...)"
     $stg = Join-Path $kw 'stage'; Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stg
     Say '   Descomprimiendo...'
-    try { Unzip $pz $stg } catch { Aviso 'El paquete esta danado (no se pudo descomprimir).'; $st.kodiSum = 'no (paquete)'; return }
+    try { Unzip $pz $stg } catch { LogQ ($_ | Out-String); Aviso "El paquete esta danado o no se pudo descomprimir en esta computadora: $($_.Exception.Message)"; $st.kodiSum = 'no (paquete)'; return }
     $man = Get-ChildItem -Path $stg -Recurse -Depth 2 -Filter MANIFEST.txt | Select-Object -First 1
     if (-not $man) { Aviso 'El paquete esta incompleto (falta MANIFEST.txt).'; $st.kodiSum = 'no (paquete)'; return }
     $root = $man.Directory.FullName
     if (-not (Test-Path (Join-Path $root '.kodi\addons')) -or -not (Test-Path (Join-Path $root '.kodi\userdata'))) { Aviso 'El paquete esta incompleto (faltan .kodi/addons o .kodi/userdata).'; $st.kodiSum = 'no (paquete)'; return }
     $nadd = @(Get-ChildItem -Directory -Path (Join-Path $root '.kodi\addons')).Count
+    $nfiles = @(Get-ChildItem -Recurse -File -Force -Path (Join-Path $root '.kodi')).Count
     $kb = [int]((Get-ChildItem -Recurse -File -Force -Path (Join-Path $root '.kodi') | Measure-Object -Property Length -Sum).Sum / 1024)
-    Bien "Build: $nadd addons, $([int]($kb/1024)) MB"
+    Bien "Build: $nadd addons, $nfiles archivos, $([int]($kb/1024)) MB"
     $sfree = 0; $dfl = @((S df -k /sdcard) -split "`n" | Where-Object { $_ -match '\S' })
     if ($dfl.Count -ge 2) { $cols = $dfl[-1] -split '\s+'; if ($cols.Count -ge 4) { [void][int]::TryParse($cols[3], [ref]$sfree) } }
     if ($sfree -gt 0 -and $sfree -lt ($kb * 2 + 250000)) { Aviso "No hay espacio en el TV: libres $([int]($sfree/1024)) MB, se necesitan ~$([int](($kb*2+250000)/1024)) MB. Kodi no se toco."; $st.kodiSum = 'no (sin espacio)'; Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stg; return }
@@ -490,6 +502,22 @@
       if ((Sha256File $apk) -ne $apkSha) { Remove-Item -Force $apk; Aviso 'El APK de Kodi descargado no coincide con el SHA256 oficial.'; $st.kodiSum = 'no (sha256)'; Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stg; return }
       Bien "APK verificado (sha256 $($apkSha.Substring(0,12))...)"
     }
+    # Preparar el archivo tar ANTES de tocar el TV (2026-11-28b): si esta Windows no lo puede hacer, no se instala nada a medias.
+    $tarf = Join-Path $kw 'kodi-sala.tar'; Remove-Item -Force -ErrorAction SilentlyContinue $tarf
+    $useTar = $false
+    if (-not $dry) {
+      if ($tarExe) {
+        Say '   Preparando el archivo para el TV (tar)...'
+        $r = RunNative $tarExe.Source @('-cf', $tarf, '-C', $root, '.kodi')
+        LogQ "tar create: exit=$($r.code) $($r.out)"
+        $tsz = 0; if (Test-Path $tarf) { $tsz = (Get-Item $tarf).Length }
+        $tn = 0
+        if ($r.code -eq 0 -and $tsz -gt 1MB) { $rl = RunNative $tarExe.Source @('-tf', $tarf); $tn = @($rl.out -split "`n" | Where-Object { $_ }).Count; LogQ "tar list: exit=$($rl.code) entradas=$tn" }
+        if ($r.code -eq 0 -and $tsz -gt ($kb * 1024 * 0.9) -and $tn -ge $nfiles) { $useTar = $true; Bien "Archivo tar listo: $([int]($tsz/1MB)) MB, $tn entradas" }
+        else { Aviso "tar.exe no pudo preparar el archivo bien (codigo $($r.code), $([int]($tsz/1MB)) MB, $tn entradas de $nfiles): $(($r.out -split "`n" | Select-Object -First 2) -join ' / ')"; Remove-Item -Force -ErrorAction SilentlyContinue $tarf }
+      } else { Aviso 'Esta Windows no tiene tar.exe; se copia el build archivo por archivo (mas lento).' }
+      if (-not $useTar) { Say '   Se usara el metodo lento: copiar la carpeta .kodi archivo por archivo (unos 9000 archivos; tarda varios minutos).' 'Yellow' }
+    }
     $kd = "/sdcard/Android/data/$KPKG/files"; $kbk = ''
     if ($have -and (S "[ -d $kd/.kodi ] && echo y") -eq 'y') {
       $kbk = Join-Path $kw "respaldos\kodi-$ipName-$ts.tar"
@@ -505,7 +533,7 @@
     if ($dry) {
       if ($needUninst) { Sim "adb uninstall $KPKG" }
       if ($needInst) { Sim "adb install -r -g $(Split-Path $apk -Leaf)" }
-      Sim "pm clear $KPKG (solo datos de Kodi), permisos de almacenamiento de Kodi, abrir/cerrar Kodi, copiar el build ($nadd addons, $([int]($kb/1024)) MB) con adb push + tar"
+      Sim "pm clear $KPKG (solo datos de Kodi), permisos de almacenamiento de Kodi, abrir/cerrar Kodi, copiar el build ($nadd addons, $nfiles archivos, $([int]($kb/1024)) MB) con adb push + tar"
       Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stg; $st.kodiSum = 'simulado'; return
     }
     if ($needUninst) { $o = A uninstall $KPKG; LogQ "kodi uninstall: $o"; if ($o -notmatch 'Success') { Aviso 'No se pudo desinstalar el Kodi incompatible.'; $st.kodiSum = 'no (desinstalar)'; return }; Bien 'Kodi anterior desinstalado' }
@@ -513,17 +541,12 @@
       if ($platform -notlike 'Fire*') { Say '   (Si en el TV sale un aviso de Play Protect, elige Mas detalles > Instalar de todas formas.)' 'Yellow' }
       $o = A install -r -g $apk; LogQ "kodi install: $o"
       if ($o -notmatch 'Success') { Aviso ("La instalacion de Kodi fallo: " + (($o -split "`n")[-1])); $st.kodiSum = 'no (instalacion)'; Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stg; return }
+      $st.kodiInst = $true
       Bien "Kodi $KVER instalado"
     }
     $dfree = 0; $dfl = @((S df -k /data) -split "`n" | Where-Object { $_ -match '\S' })
     if ($dfl.Count -ge 2) { $cols = $dfl[-1] -split '\s+'; if ($cols.Count -ge 4) { [void][int]::TryParse($cols[3], [ref]$dfree) } }
     if ($dfree -gt 0 -and $dfree -lt ($kb * 2 + 200000)) { Aviso "No hay espacio en el TV para copiar el build ($([int]($dfree/1024)) MB libres)."; $st.kodiSum = 'no (sin espacio)'; Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stg; return }
-    Say '   Preparando el archivo para el TV...'
-    $tarf = Join-Path $kw 'kodi-sala.tar'; Remove-Item -Force -ErrorAction SilentlyContinue $tarf
-    $tarExe = Get-Command tar.exe -ErrorAction SilentlyContinue
-    if (-not $tarExe) { Aviso 'Esta Windows no tiene tar.exe (Windows 10 de 2018 o mas nuevo lo trae). Kodi no se copio.'; $st.kodiSum = 'no (falta tar.exe)'; return }
-    & $tarExe.Source -cf $tarf -C $root .kodi 2>&1 | ForEach-Object { LogQ "tar: $_" }
-    if (-not (Test-Path $tarf)) { Aviso 'No se pudo preparar el archivo tar.'; $st.kodiSum = 'no (tar)'; return }
     A shell am force-stop $KPKG | Out-Null
     LogQ ("pm clear: " + (S pm clear $KPKG))
     A shell pm grant $KPKG android.permission.READ_EXTERNAL_STORAGE | Out-Null
@@ -537,23 +560,68 @@
     if ($sdk -ge 30) {
       if ((S "[ -d $kd/.kodi ] && echo y") -eq 'y') { LogQ (A shell "mv $kd/.kodi $kd/.kodi-inicial-$ts") }
     } else { LogQ (A shell "rm -rf $kd/.kodi") }
-    Say "   Copiando el build al TV ($nadd addons, $([int]($kb/1024)) MB)..."
-    $o = A push $tarf /data/local/tmp/kodi-sala.tar; LogQ "kodi push: $o"
-    Remove-Item -Force -ErrorAction SilentlyContinue $tarf
-    if ($o -match 'error|failed|No space') { Aviso 'Fallo la copia del build al TV.'; $st.kodiSum = 'no (copia)'; return }
-    Say '   Descomprimiendo en el TV...'
-    $o = S "mkdir -p $kd/.kodi && cd $kd && tar -xf /data/local/tmp/kodi-sala.tar && echo TAR_OK"; LogQ "kodi tar: $o"
-    A shell rm -f /data/local/tmp/kodi-sala.tar | Out-Null
-    if ($o -notmatch 'TAR_OK') { Aviso ("Fallo la descompresion en el TV: " + (($o -split "`n")[-1])); $st.kodiSum = 'no (descompresion)'; return }
+    Say "   Copiando el build al TV ($nadd addons, $nfiles archivos, $([int]($kb/1024)) MB)..."
+    if ($useTar) {
+      $o = A push $tarf /data/local/tmp/kodi-sala.tar; LogQ "kodi push: $o"
+      $lsz = (Get-Item $tarf).Length
+      $rsz = 0; [void][long]::TryParse(((S "wc -c < /data/local/tmp/kodi-sala.tar") -replace '\D', ''), [ref]$rsz)
+      LogQ "kodi push size: local=$lsz remoto=$rsz"
+      Remove-Item -Force -ErrorAction SilentlyContinue $tarf
+      if ($o -match 'error|failed|No space' -or $rsz -ne $lsz) { A shell rm -f /data/local/tmp/kodi-sala.tar | Out-Null; Aviso "Fallo la copia del build al TV (local $lsz bytes, en el TV $rsz). $(($o -split "`n")[-1])"; $st.kodiSum = 'no (copia)'; return }
+      Say '   Descomprimiendo en el TV...'
+      $o = S "mkdir -p $kd/.kodi && cd $kd && tar -xf /data/local/tmp/kodi-sala.tar && echo TAR_OK"; LogQ "kodi tar: $o"
+      A shell rm -f /data/local/tmp/kodi-sala.tar | Out-Null
+      if ($o -notmatch 'TAR_OK') { Aviso ("Fallo la descompresion en el TV: " + (($o -split "`n" | Select-Object -Last 3) -join ' / ')); $st.kodiSum = 'no (descompresion)'; return }
+    } else {
+      A shell rm -rf /data/local/tmp/kodi-stage | Out-Null
+      A shell mkdir -p /data/local/tmp/kodi-stage | Out-Null
+      $o = A push (Join-Path $root '.kodi') /data/local/tmp/kodi-stage/; LogQ "kodi push dir: $($o.Length) caracteres; ultima: $(($o -split "`n")[-1])"
+      if ((S "[ -d /data/local/tmp/kodi-stage/.kodi/addons ] && echo y") -ne 'y') { A shell rm -rf /data/local/tmp/kodi-stage | Out-Null; Aviso "Fallo la copia del build al TV: $(($o -split "`n")[-1])"; $st.kodiSum = 'no (copia)'; return }
+      Say '   Colocando los archivos en Kodi...'
+      $o = S "mkdir -p $kd/.kodi && cp -r /data/local/tmp/kodi-stage/.kodi/. $kd/.kodi/ && echo CP_OK"; LogQ "kodi cp: $o"
+      A shell rm -rf /data/local/tmp/kodi-stage | Out-Null
+      if ($o -notmatch 'CP_OK') { Aviso ("Fallo la copia dentro de Kodi: " + (($o -split "`n" | Select-Object -Last 3) -join ' / ')); $st.kodiSum = 'no (copia)'; return }
+    }
     if ($sdk -ge 30) { LogQ (A shell "chmod -R a+rwX $kd/.kodi") }
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stg
-    $tvn = 0; [void][int]::TryParse((S "ls $kd/.kodi/addons | wc -l"), [ref]$tvn)
+    $tvn = 0; [void][int]::TryParse(((S "ls $kd/.kodi/addons | wc -l") -replace '\D', ''), [ref]$tvn)
+    $tvf = 0; [void][int]::TryParse(((S "find $kd/.kodi -type f | wc -l") -replace '\D', ''), [ref]$tvf)
+    LogQ "kodi verificacion: addons tv=$tvn build=$nadd; archivos tv=$tvf build=$nfiles"
     if ($tvn -lt $nadd) { Aviso "En el TV hay $tvn addons y el build trae $nadd."; $st.kodiSum = "incompleto ($tvn de $nadd addons)"; return }
-    Bien "Addons en el TV: $tvn (build: $nadd)"
-    if ((S "grep -o skin.arctic.zephyr.mod $kd/.kodi/userdata/guisettings.xml | head -1") -match 'arctic') { Bien 'Skin: Arctic Zephyr Mod' } else { Aviso 'No pude confirmar la skin en guisettings.xml' }
+    if ($tvf -lt ($nfiles * 0.98)) { Aviso "En el TV hay $tvf archivos y el build trae $nfiles."; $st.kodiSum = "incompleto ($tvf de $nfiles archivos)"; return }
+    Bien "Addons en el TV: $tvn (build: $nadd); archivos: $tvf (build: $nfiles)"
+    if ((S "grep -o skin.arctic.zephyr.mod $kd/.kodi/userdata/guisettings.xml | head -1") -match 'arctic') { Bien 'Skin: Arctic Zephyr Mod' }
+    else { Aviso 'No pude confirmar la skin Arctic Zephyr Mod en guisettings.xml: el build no parece aplicado.'; $st.kodiSum = 'incompleto (sin skin del build)'; return }
     Say '   Cuentas a iniciar de nuevo dentro de Kodi: TorBox en POV, Umbrella y ResolveURL (el paquete no lleva credenciales).'
     if ($kbk) { Say "   Respaldo del Kodi anterior: $kbk" }
     $st.kodiSum = 'Kodi con el build de la sala listo (TorBox: iniciar sesion otra vez en POV, Umbrella y ResolveURL)'
+  }
+  # Si el build NO quedo aplicado, que se vea en rojo y claro (2026-11-28b): antes solo salia un aviso amarillo y la linea final en gris.
+  function KodiAlerta {
+    if (-not $st.kodiSum -or $st.kodiSum -like 'Kodi con el build*' -or $st.kodiSum -eq 'simulado') { return }
+    Say ''
+    Say '  ###################################################################' 'Red'
+    Say '  X  KODI NO QUEDO CON EL BUILD DE LA SALA' 'Red'
+    Say "     Motivo: $($st.kodiSum)" 'Red'
+    if ($st.kodiInst) { Say '     Kodi quedo instalado, pero SIN el build (Kodi de fabrica, sin tus addons ni ajustes).' 'Red' }
+    Say '     Revisa los avisos amarillos de arriba. Para repetir SOLO Kodi (sin tocar lo demas):' 'Red'
+    Say '     $IP=''192.168.0.x''; $SOLOKODI=1; [Net.ServicePointManager]::SecurityProtocol=''Tls12''; irm https://raw.githubusercontent.com/coplic/luk-home-installer/main/install.ps1 | iex' 'Red'
+    Say "     Manda este registro si vuelve a fallar: $($st.log)" 'Red'
+    Say '  ###################################################################' 'Red'
+  }
+  # $SOLOKODI=1: solo el Kodi de la sala (y al dock), sin PIN ni temas ni nada mas.
+  function SoloKodi {
+    $st.kodiInst = $false
+    try { KodiPaso 4 } catch { Aviso "Kodi: error inesperado: $($_.Exception.Message)"; LogQ ($_ | Out-String); $st.kodiSum = "no (error: $($_.Exception.Message))" }
+    if ($st.kodiSum -like 'Kodi con el build*') {
+      if ((S pm path $PKG) -match 'package:') { try { DockFinal } catch { LogQ ($_ | Out-String); Aviso "No pude agregar Kodi al dock de Luk Home: $($_.Exception.Message)" } }
+      else { Bien 'Luk Home no esta en este TV: Kodi no se agrega a ningun dock (esta en Apps del TV).' }
+      Say ''
+      Say '  LISTO: Kodi con el build de la sala. Abrelo desde el inicio; la primera vez tarda (regenera miniaturas).' 'Green'
+      Say '  Cuentas a iniciar de nuevo dentro de Kodi: TorBox en POV, Umbrella y ResolveURL.'
+    } elseif ($st.kodiSum -eq 'simulado') {
+      Say ''; Say '  SIMULACION TERMINADA - no se cambio nada en el TV.' 'Green'
+    } else { KodiAlerta }
   }
   function Extras {
     $k = 9
@@ -562,9 +630,11 @@
       $k++
     }
     if ($kodiOpt) {
-      try { KodiPaso $k } catch { Aviso "Kodi: error inesperado: $($_.Exception.Message)"; LogQ ($_ | Out-String); $st.kodiSum = 'no (error)' }
+      $st.kodiInst = $false
+      try { KodiPaso $k } catch { Aviso "Kodi: error inesperado: $($_.Exception.Message)"; LogQ ($_ | Out-String); $st.kodiSum = "no (error: $($_.Exception.Message))" }
     }
     # Al final de todo (2026-11-28a): Kodi y Daijisho al dock, RetroArch y PPSSPP escondidos, y se comprueba leyendo el TV otra vez.
+    if ($kodiOpt) { KodiAlerta }
     if ($retro -or $kodiOpt) {
       try { DockFinal } catch { LogQ ($_ | Out-String); Aviso "No pude comprobar el dock ($($_.Exception.Message)); se puede poner a mano en Editar inicio" }
     }
@@ -1114,7 +1184,8 @@
       return
     }
     $add = @(); $hide = @()
-    if ($kodiOpt -and (S pm path 'org.xbmc.kodi') -match 'package:') { $add += 'org.xbmc.kodi' }
+    # Kodi al dock solo si el build quedo aplicado (2026-11-28b): un Kodi de fabrica sin tu build no se presenta como listo.
+    if ($kodiOpt -and $st.kodiSum -like 'Kodi con el build*' -and (S pm path 'org.xbmc.kodi') -match 'package:') { $add += 'org.xbmc.kodi' }
     if ($retro) {
       if ((S pm path $DJ_PKG) -match 'package:') { $add += $DJ_PKG }
       foreach ($q in $GAME_BACKENDS) { if ((S pm path $q) -match 'package:') { $hide += $q } }
@@ -1282,7 +1353,7 @@
     # ---------- validar ----------
     if (-not $IP) { Falla 'Falta la IP del TV.' "La linea debe empezar asi: `$IP='192.168.1.50'; `$PIN='1234'; ..." }
     if ($IP -notmatch '^\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?$') { Falla "La IP '$IP' no es valida." 'Debe verse como 192.168.1.50 (Ajustes > Mi Fire TV > Acerca de > Red).' }
-    if ($solo) { $PIN = '' }
+    if ($solo -or $soloK) { $PIN = '' }
     elseif (@('sinpin', 'none', '-') -contains $PIN) { $PIN = '' }
     elseif (-not $PIN) { Falla 'Falta el PIN (4 numeros).' "Agrega `$PIN='1234'; al principio de la linea." }
     elseif ($PIN -notmatch '^\d{4}$') { Falla 'El PIN debe tener exactamente 4 numeros.' }
@@ -1453,6 +1524,12 @@
     # ABI principal (la que usa el sistema): Fire TV de 64 bits con Android de 32 bits dicen armeabi-v7a
     $cpuAbi = S getprop ro.product.cpu.abi; if (-not $cpuAbi) { $cpuAbi = ("$abis" -split ',')[0] }
     LogQ "abi=$cpuAbi abilist=$abis"
+    if ($soloK) {
+      SoloKodi
+      Say ''
+      Say "  Registro: $($st.log)"
+      return
+    }
     if ($solo) {
       SoloDock
       $st.success = $true
@@ -1722,7 +1799,7 @@
     Say '  - Ajustes queda protegido con PIN.'
     Say "  - Apps: $($st.updSum)"
     if ($st.raSum) { Say "  - Videojuegos de la sala: $($st.raSum) (juegos en la USB RETRO GAMES; sin ROMs ni BIOS en el instalador). RetroArch y PPSSPP quedan escondidos (los usa Daijisho para jugar). En Daijisho: Ajustes > Biblioteca > Importar plataforma (archivos en /sdcard/Daijishou/platforms/) y no lo actives como inicio." }
-    if ($st.kodiSum) { Say "  - Kodi: $($st.kodiSum)" }
+    if ($st.kodiSum) { if ($st.kodiSum -like 'Kodi con el build*') { Say "  - Kodi: $($st.kodiSum)" } else { Say "  - Kodi: NO QUEDO CON EL BUILD ($($st.kodiSum)); mira el cuadro rojo de arriba" 'Red' } }
     Say '  - Ya puedes cerrar esta ventana.'
     Say ''
     Say "  (Respaldo: $bk)"
@@ -1744,4 +1821,4 @@
   finally {
     if (-not $st.success) { try { RestoreAcc } catch { } }
   }
-} $IP $PIN $THEME $DRYRUN $NUEVODOCK $LUK_BUNDLE_URL $LUK_ADB $LUK_HOME_DIR $NOUPDATE $CIUDAD $APPS $BOTONES $ESTILO $SINAPPS $JUEGOS $RETROARCH $KODI $KODIREEMPLAZAR $SOLODOCK
+} $IP $PIN $THEME $DRYRUN $NUEVODOCK $LUK_BUNDLE_URL $LUK_ADB $LUK_HOME_DIR $NOUPDATE $CIUDAD $APPS $BOTONES $ESTILO $SINAPPS $JUEGOS $RETROARCH $KODI $KODIREEMPLAZAR $SOLODOCK $SOLOKODI
