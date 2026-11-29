@@ -215,7 +215,26 @@ main() {
 
   # ---------- 6. respaldo ----------
   paso 6 "Respaldo del Kodi que ya tiene el TV"
-  local KD=/sdcard/Android/data/$KPKG/files BK=""
+  local KD=/sdcard/Android/data/$KPKG/files BK="" RELOC=0 KODI_ENV_LINE='xbmc.data=/storage/emulated/0/kodi_data' KF=""
+  # Dónde guarda Kodi sus datos (2026-11-28c): carpeta "files" de Kodi si adb la ve (/sdcard o /storage/emulated/0)
+  kodi_find_dir() {
+    local b d
+    for b in /sdcard /storage/emulated/0; do
+      d=$b/Android/data/$KPKG/files
+      if [ "$(S "[ -d $d ] && echo y")" = y ]; then echo "$d"; return 0; fi
+    done
+    return 1
+  }
+  # Android 11 / Fire OS 8: adb NO puede entrar a /sdcard/Android/data (SELinux). Solución oficial de Kodi:
+  # /sdcard/xbmc_env.properties con xbmc.data=<carpeta>; Kodi usa <carpeta>/.kodi como su casa.
+  if [ "$SDK" -ge 30 ] && [ "$(S "ls /sdcard/Android/data >/dev/null 2>&1 && echo ok || echo denied")" = denied ]; then
+    RELOC=1; KD=/sdcard/kodi_data
+    aviso "Este TV (Android 11) no deja que adb entre a Android/data. Uso la carpeta alterna oficial de Kodi: /sdcard/kodi_data (xbmc_env.properties)."
+  elif [ "$HAVE" -gt 0 ] && KF=$(kodi_find_dir); then KD=$KF; fi
+  logq "reloc=$RELOC kd=$KD"
+  if [ "$RELOC" = 1 ] && [ "$HAVE" -gt 0 ] && [ "$(S "[ -d $KD/.kodi ] && echo y")" != y ]; then
+    aviso "Kodi ya estaba instalado y no puedo ver ni respaldar sus datos (el TV no lo permite). No se borran: Kodi pasa a usar la carpeta nueva."
+  fi
   if [ "$HAVE" -gt 0 ] && [ "$(S "[ -d $KD/.kodi ] && echo y")" = y ]; then
     if [ "$NOBACKUP" = 1 ]; then aviso "Sin respaldo (--sin-respaldo)"
     else
@@ -256,24 +275,72 @@ main() {
   fi
   # Kodi limpio: borra SOLO los datos de Kodi (el respaldo ya está en la computadora). Ninguna otra app.
   A shell am force-stop $KPKG >/dev/null 2>&1
-  out=$(S pm clear $KPKG); logq "pm clear: $out"
-  # Permisos de Kodi (solo Kodi): almacenamiento y, en Android 11+, "acceso a todos los archivos" (sin esto Kodi se cierra)
-  A shell pm grant $KPKG android.permission.READ_EXTERNAL_STORAGE >/dev/null 2>&1
-  A shell pm grant $KPKG android.permission.WRITE_EXTERNAL_STORAGE >/dev/null 2>&1
-  [ "$SDK" -ge 30 ] && A shell appops set $KPKG MANAGE_EXTERNAL_STORAGE allow >>"$LOG" 2>&1
-  # Kodi crea su propia carpeta (con su dueño correcto); luego se cierra
-  say "   Abriendo Kodi unos segundos para que cree su carpeta..."
-  A shell am start -n $KPKG/.Splash >>"$LOG" 2>&1
-  local i; for i in $(seq 1 45); do [ "$(S "[ -d $KD ] && echo y")" = y ] && break; sleep 2; done
-  [ "$(S "[ -d $KD ] && echo y")" = y ] || falla "Kodi no creó su carpeta (¿salió algún aviso en el TV?)."
-  sleep 4; A shell am force-stop $KPKG >/dev/null 2>&1; sleep 1
-  if [ "$SDK" -ge 30 ]; then
-    # Android 11+: adb no puede escribir dentro de un .kodi creado por Kodi; si existe se aparta (lo borra el próximo "pm clear")
-    if [ "$(S "[ -d $KD/.kodi ] && echo y")" = y ]; then
-      A shell "mv $KD/.kodi $KD/.kodi-inicial-$TS" >>"$LOG" 2>&1 || falla "No se pudo preparar la carpeta de Kodi."
+  kodi_perms() {
+    # Permisos de Kodi (solo Kodi): almacenamiento y, en Android 11+, "acceso a todos los archivos" (sin esto Kodi se cierra)
+    A shell pm grant $KPKG android.permission.READ_EXTERNAL_STORAGE >/dev/null 2>&1
+    A shell pm grant $KPKG android.permission.WRITE_EXTERNAL_STORAGE >/dev/null 2>&1
+    if [ "$SDK" -ge 30 ]; then
+      A shell appops set $KPKG MANAGE_EXTERNAL_STORAGE allow >>"$LOG" 2>&1
+      [ "$RELOC" = 1 ] && { A shell cmd appops set $KPKG MANAGE_EXTERNAL_STORAGE allow >>"$LOG" 2>&1; logq "appops get: $(S cmd appops get $KPKG MANAGE_EXTERNAL_STORAGE)"; }
     fi
+    return 0
+  }
+  local i
+  if [ "$RELOC" != 1 ]; then
+    # Kodi limpio: borra SOLO los datos de Kodi (el respaldo ya está en la computadora). Ninguna otra app.
+    out=$(S pm clear $KPKG); logq "pm clear: $out"
+    kodi_perms
+    # Kodi crea su propia carpeta (con su dueño correcto); luego se cierra. Se espera hasta ~2.5 min y se aceptan /sdcard y /storage/emulated/0.
+    say "   Abriendo Kodi para que cree su carpeta (puede tardar hasta 2 minutos)..."
+    out=$(A shell am start -n $KPKG/.Splash 2>&1 | tr -d '\r'); logq "am start: $out"
+    case "$out" in *Error*|*Exception*|*denied*) aviso "El TV no dejó abrir Kodi con el método 1: $(printf '%s' "$out" | head -1)" ;; esac
+    KF=""
+    for i in $(seq 1 50); do
+      KF=$(kodi_find_dir) && break
+      if [ "$i" = 11 ] && [ -z "$(S pidof $KPKG)" ]; then logq "leanback: $(A shell am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p $KPKG 2>&1)"; fi
+      if [ "$i" = 21 ] && [ -z "$(S pidof $KPKG)" ]; then logq "monkey: $(A shell monkey -p $KPKG -c android.intent.category.LAUNCHER 1 2>&1)"; fi
+      if [ "$i" = 31 ]; then aviso "Si Kodi no se abrió solo en el TV, ábrelo tú con el control (Apps > Kodi) y espera; sigo esperando..."; fi
+      sleep 3
+    done
+    if [ -z "$KF" ] && [ -n "$(S pidof $KPKG)" ]; then
+      say "   Kodi está abierto pero no veo su carpeta; la creo desde aquí..."
+      A shell "mkdir -p $KD/.kodi" >>"$LOG" 2>&1; KF=$(kodi_find_dir) || KF=""
+    fi
+    if [ -n "$KF" ]; then KD=$KF; bien "Carpeta de datos de Kodi: $KD"
+    else
+      logq "diag: $(S "id; ls -la /sdcard/Android/data/$KPKG /storage/emulated/0/Android/data/$KPKG 2>&1 | head -8; dumpsys window | grep mCurrentFocus | head -1")"
+      aviso "No veo la carpeta de datos de Kodi en Android/data; paso a la carpeta alterna oficial (/sdcard/kodi_data)."; RELOC=1
+    fi
+  fi
+  if [ "$RELOC" = 1 ]; then
+    KD=/sdcard/kodi_data
+    A shell am force-stop $KPKG >/dev/null 2>&1
+    kodi_perms
+    if [ "$(S "[ -d $KD/.kodi ] && echo y")" = y ]; then
+      A shell "mv $KD/.kodi $KD/.kodi-anterior-$TS" >>"$LOG" 2>&1
+      [ "$(S "[ -d $KD/.kodi ] && echo y")" = y ] && A shell "rm -rf $KD/.kodi" >>"$LOG" 2>&1
+    fi
+    A shell "mkdir -p $KD" >>"$LOG" 2>&1
+    local cur; cur=$(S "cat /sdcard/xbmc_env.properties 2>/dev/null")
+    if [ "$cur" != "$KODI_ENV_LINE" ]; then
+      [ -n "$cur" ] && A shell "mv /sdcard/xbmc_env.properties /sdcard/xbmc_env.properties.bak-$TS" >>"$LOG" 2>&1
+      printf '%s\n' "$KODI_ENV_LINE" > "$WORK/xbmc_env.properties"
+      logq "push env: $(A push "$WORK/xbmc_env.properties" /sdcard/xbmc_env.properties 2>&1)"
+    fi
+    { [ "$(S "cat /sdcard/xbmc_env.properties 2>/dev/null")" = "$KODI_ENV_LINE" ] && [ "$(S "[ -d $KD ] && echo y")" = y ]; } \
+      || falla "No pude preparar /sdcard/kodi_data ni xbmc_env.properties en el TV." "Manda el registro: $LOG"
+    bien "Carpeta alterna lista: $KD (xbmc_env.properties escrito)"
   else
-    A shell "rm -rf $KD/.kodi" >>"$LOG" 2>&1
+    sleep 4; A shell am force-stop $KPKG >/dev/null 2>&1; sleep 1
+    if [ "$SDK" -ge 30 ]; then
+      # Android 11+: adb no puede escribir dentro de un .kodi creado por Kodi; si existe se aparta (lo borra el próximo "pm clear")
+      if [ "$(S "[ -d $KD/.kodi ] && echo y")" = y ]; then
+        A shell "mv $KD/.kodi $KD/.kodi-inicial-$TS" >>"$LOG" 2>&1
+        [ "$(S "[ -d $KD/.kodi ] && echo y")" = y ] && A shell "rm -rf $KD/.kodi" >>"$LOG" 2>&1
+      fi
+    else
+      A shell "rm -rf $KD/.kodi" >>"$LOG" 2>&1
+    fi
   fi
   say "   Copiando el build al TV ($NADD addons, $((KB/1024)) MB)..."
   A push "$TARF" /data/local/tmp/kodi-sala.tar >>"$LOG" 2>&1 || falla "Falló la copia del build al TV."
@@ -294,6 +361,19 @@ main() {
   bien "Addons en el TV: $tvn (build: $NADD); tamaño $(( ${tvk:-0} / 1024 )) MB"
   S "[ -f $KD/.kodi/userdata/guisettings.xml ] && grep -o 'skin.arctic.zephyr.mod' $KD/.kodi/userdata/guisettings.xml | head -1" | grep -q arctic \
     && bien "Skin: Arctic Zephyr Mod" || aviso "No pude confirmar la skin en guisettings.xml"
+  if [ "$RELOC" = 1 ]; then
+    say "   Comprobando que Kodi usa la carpeta nueva (se abre Kodi unos segundos)..."
+    A shell am force-stop $KPKG >/dev/null 2>&1
+    logq "am start (comprobación): $(A shell am start -n $KPKG/.Splash 2>&1)"
+    local ok=0 j
+    for j in $(seq 1 30); do
+      if [ "$(S "[ -f $KD/.kodi/temp/kodi.log ] && echo y")" = y ]; then ok=1; break; fi
+      sleep 3
+    done
+    A shell am force-stop $KPKG >/dev/null 2>&1
+    if [ "$ok" = 1 ]; then bien "Kodi usa $KD/.kodi (comprobado: escribió su registro ahí)"
+    else falla "Kodi no escribió su registro en la carpeta nueva: parece que no lee xbmc_env.properties (¿permiso «Todos los archivos»?)." "El build SÍ está copiado en $KD/.kodi. Manda el registro: $LOG"; fi
+  fi
   rm -rf "$STAGE"; STAGE=""
   say ""
   say "${G}${B}  ✔ LISTO: Kodi con el build de la sala instalado en $IP${N}"
